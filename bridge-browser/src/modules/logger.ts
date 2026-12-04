@@ -13,6 +13,7 @@ import {
   LOGGER_MIN_WIDTH,
   LOGGER_STYLE_TEXT,
 } from './logger_styles';
+import { getThemeMode, subscribeThemeMode } from './theme';
 
 export const Logger = {
   el: null as HTMLDivElement | null,
@@ -33,6 +34,8 @@ export const Logger = {
       zIndex: "2147483647",
       display: "none",
     });
+    host.setAttribute("data-theme", getThemeMode());
+    subscribeThemeMode((theme) => host.setAttribute("data-theme", theme));
 
     const shadow = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");

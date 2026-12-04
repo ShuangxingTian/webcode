@@ -1,5 +1,8 @@
 import { isMessageRequest, isStatusResponse, isSuccessResponse } from '../types';
+import { getThemeMode, subscribeThemeMode } from '../modules/theme';
 import { createPopupTranslator, renderInstalledDescription, type PopupTranslator } from './i18n';
+document.documentElement.setAttribute('data-theme', getThemeMode());
+subscribeThemeMode((theme) => document.documentElement.setAttribute('data-theme', theme));
 
 type PopupElements = {
   loadingView: HTMLElement;

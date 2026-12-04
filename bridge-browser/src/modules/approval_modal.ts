@@ -11,6 +11,7 @@ import {
 import { isElementVisible } from "./dom_helpers";
 import { t } from "./i18n";
 import { APPROVAL_MODAL_Z_INDEX } from "./overlay_layers";
+import { getThemeMode, subscribeThemeMode } from "./theme";
 import {
   clearUserAttention,
   showUserAttentionNotification,
@@ -157,7 +158,9 @@ export function showConfirmationModal(
     elements.btnAlways.style.display = "none";
   }
   const removeModalGuards = installReasonFocusGuards(host, shadow, elements.inputReason);
-  const closeModal = createCloseModal(host, removeModalGuards);
+  host.setAttribute("data-theme", getThemeMode());
+  const unsubscribeTheme = subscribeThemeMode((theme) => host.setAttribute("data-theme", theme));
+  const closeModal = createCloseModal(host, () => { unsubscribeTheme(); removeModalGuards(); });
 
   bindModalActions(elements, details, { onConfirm, onReject }, closeModal, options.mandatory === true);
   shadow.appendChild(overlay);

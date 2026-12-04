@@ -266,20 +266,23 @@ function renderBridgeHead(): string {
     return `<head>
                     <title>${BRANDING.bridgeName}</title>
                     <style>
-                        body { font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #1e1e1e; color: #fff; text-align: center; }
-                        .loader { border: 3px solid #333; border-top: 3px solid #3498db; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin-bottom: 20px; }
-                        .card { background: #252526; padding: 30px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); max-width: 400px; }
-                        h2 { margin-top: 0; color: #3498db; }
-                        p { color: #cccccc; }
-                        .warn { color: #e67e22; font-size: 0.9em; margin-top: 10px; }
-                        button { background: #3498db; border: none; padding: 10px 20px; color: white; border-radius: 4px; cursor: pointer; margin-top: 15px; }
-                        button:hover { background: #2980b9; }
+                        :root { color-scheme: light; --bg: #ffffff; --card: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #475569; --accent: #2563eb; --accent-hover: #1d4ed8; --pill: #f8fafc; --shadow: 0 10px 30px rgba(15, 23, 42, 0.07); }
+                        :root[data-theme="dark"] { color-scheme: dark; --bg: #121418; --card: #181a1f; --border: rgba(255, 255, 255, 0.11); --text: #e5e7eb; --muted: #9ca3af; --accent: #3b82f6; --accent-hover: #2563eb; --pill: #111317; --shadow: 0 18px 44px rgba(0, 0, 0, 0.45); }
+                        * { box-sizing: border-box; }
+                        body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: var(--bg); color: var(--text); text-align: center; padding: 20px; }
+                        .loader { border: 3px solid var(--border); border-top: 3px solid var(--accent); border-radius: 50%; width: 36px; height: 36px; animation: spin 0.9s linear infinite; margin: 0 auto 18px; }
+                        .card { background: var(--card); padding: 28px 32px; border-radius: 14px; border: 1px solid var(--border); box-shadow: var(--shadow); width: min(400px, 100%); }
+                        h2 { margin: 0 0 8px; font-size: 18px; font-weight: 650; color: var(--text); }
+                        p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+                        .ext-badge { background: var(--pill); border: 1px solid var(--border); padding: 10px 14px; border-radius: 9px; margin: 16px 0 20px; font-weight: 600; font-size: 13px; color: var(--text); }
+                        .warn { color: #d97706; font-size: 12px; margin-top: 14px; }
+                        button { background: var(--accent); border: none; padding: 9px 18px; color: #fff; border-radius: 8px; cursor: pointer; margin-top: 16px; font-weight: 600; font-size: 13px; transition: background 0.15s ease; }
+                        button:hover { background: var(--accent-hover); }
                         .download-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-                        .download-link { display:inline-block; color:white; padding:10px 16px; text-decoration:none; border-radius:4px; font-weight:bold; }
-                        .download-link.store { background:#2ea043; }
-                        .download-link.store:hover { background:#238636; }
-                        .download-link.github { background:#e74c3c; }
-                        .download-link.github:hover { background:#c0392b; }
+                        .download-link { display: inline-block; color: #fff; padding: 9px 16px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 13px; transition: opacity 0.15s ease; }
+                        .download-link:hover { opacity: 0.9; }
+                        .download-link.store { background: #16a34a; }
+                        .download-link.github { background: #2563eb; }
                         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
                     </style>
                 </head>`;
@@ -294,11 +297,11 @@ function renderMainCard(): string {
 }
 
 function renderInstallGuide({ releaseUrl, storeUrl }: Pick<BridgePageOptions, 'releaseUrl' | 'storeUrl'>): string {
-    return `<div class="card" id="install-guide" style="display:none; border: 1px solid #e74c3c; box-shadow: 0 4px 15px rgba(231, 76, 60, 0.2);">
-                        <h2 id="install-title" style="color:#e74c3c; margin-bottom:10px">⚠️ Extension Required</h2>
-                        <p id="install-desc" style="margin-bottom:20px">To enable auto-connection, you need the companion browser extension:</p>
-                        <div style="background:#333; padding:10px; border-radius:6px; margin-bottom:20px; font-weight:bold; color:#fff">
-                            🧩 ${BRANDING.bridgeName}
+    return `<div class="card" id="install-guide" style="display:none; border-color: rgba(239, 68, 68, 0.45);">
+                        <h2 id="install-title" style="color:#dc2626; margin-bottom:10px">Extension Required</h2>
+                        <p id="install-desc">To enable auto-connection, you need the companion browser extension:</p>
+                        <div class="ext-badge">
+                            ${BRANDING.bridgeName}
                         </div>
                         <div class="download-actions">
                             <a id="install-store-button" class="download-link store" href="${escapeHtmlAttr(storeUrl)}" target="_blank" rel="noopener noreferrer">

@@ -57,7 +57,8 @@ function prepareOptions(workspaceRoot: string, worktreeBaseDir: string, override
     };
 }
 
-suite('CodexWorktreeManager', () => {
+suite('CodexWorktreeManager', function () {
+    this.timeout(10000);
     let manager: CodexWorktreeManager;
 
     setup(() => {

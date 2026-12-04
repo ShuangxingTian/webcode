@@ -20,6 +20,7 @@ export {
   isLikelyViewingVirtualizedHistory,
   isStopButtonVisible,
 } from "./page_selectors";
+export { collapseWebcodeContextBlocks } from "./context_collapse";
 export {
   clearVisualState,
   markVisualError,

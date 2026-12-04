@@ -101,6 +101,8 @@ export class ToolRequestRegistry {
    * 同时“不在 runningRequests 中”且“bufferedResults 中已有结果”，才算完成。
    */
   private readonly runningRequests = new Set<string>();
+  private readonly startedAtMap = new Map<string, number>();
+  private readonly resultSnapshots = new Map<string, { text: string; isError: boolean; durationMs?: number }>();
 
   /**
    * 已保存的工具结果计数。
@@ -136,6 +138,13 @@ export class ToolRequestRegistry {
   public markRunning(requestKey: string): void {
     this.seenRequests.add(requestKey);
     this.runningRequests.add(requestKey);
+    if (!this.startedAtMap.has(requestKey)) {
+      this.startedAtMap.set(requestKey, Date.now());
+    }
+  }
+
+  public getRecordedResult(requestKey: string): { text: string; isError: boolean; durationMs?: number } | undefined {
+    return this.resultSnapshots.get(requestKey);
   }
 
   /**
@@ -162,6 +171,7 @@ export class ToolRequestRegistry {
    * 适用于初始化工具这类需要返回长提示正文的特殊路径，不再额外包一层 MCP result JSON。
    */
   public saveRawResult(requestKey: string, content: string): void {
+    this.recordResultSnapshot(requestKey, content, false);
     this.bufferedResults.set(requestKey, {
       content,
       kind: "raw",
@@ -185,6 +195,7 @@ export class ToolRequestRegistry {
       systemNote = i18n.resources.train ?? getDefaultToolCallReminder();
     }
 
+    this.recordResultSnapshot(requestKey, content, options.isError === true);
     this.bufferedResults.set(requestKey, {
       attachments: (options.attachments ?? []).map((attachment) => ({ ...attachment })),
       content,
@@ -193,6 +204,16 @@ export class ToolRequestRegistry {
       systemNote,
       toolName: options.toolName,
     });
+  }
+
+  private recordResultSnapshot(requestKey: string, text: string, isError: boolean): void {
+    const startedAt = this.startedAtMap.get(requestKey);
+    const durationMs = startedAt === undefined ? undefined : Math.max(0, Date.now() - startedAt);
+    this.resultSnapshots.set(requestKey, { text, isError, durationMs });
+    if (this.resultSnapshots.size > 64) {
+      const oldest = this.resultSnapshots.keys().next().value;
+      if (typeof oldest === "string") {this.resultSnapshots.delete(oldest);}
+    }
   }
 
   /**

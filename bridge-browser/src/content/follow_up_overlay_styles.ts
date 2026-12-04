@@ -50,4 +50,16 @@ export const FOLLOW_UP_COMPOSER_STYLE_TEXT = `
     .follow-up-composer { padding: 8px; }
     .follow-up-composer textarea { height: 44px; }
   }
+  :host([data-theme="light"]) .follow-up-section { border-top-color: #e2e8f0; }
+  :host([data-theme="light"]) .follow-up-toggle { color: #334155; }
+  :host([data-theme="light"]) .follow-up-toggle:hover { color: #0f172a; background: #f8fafc; }
+  :host([data-theme="light"]) .follow-up-summary, :host([data-theme="light"]) .follow-up-chevron,
+  :host([data-theme="light"]) .follow-up-description, :host([data-theme="light"]) .follow-up-hint { color: #64748b; }
+  :host([data-theme="light"]) .follow-up-count { color: #475569; background: #f1f5f9; }
+  :host([data-theme="light"]) .follow-up-item { border-bottom-color: #e2e8f0; }
+  :host([data-theme="light"]) .follow-up-item-text { color: #0f172a; }
+  :host([data-theme="light"]) .follow-up-remove { color: #64748b; }
+  :host([data-theme="light"]) .follow-up-composer textarea { color: #0f172a; background: #ffffff; border-color: #cbd5e1; }
+  :host([data-theme="light"]) .follow-up-composer textarea::placeholder { color: #94a3b8; }
+  :host([data-theme="light"]) .follow-up-confirm:disabled { color: #94a3b8; background: #f1f5f9; border-color: #e2e8f0; }
 `;

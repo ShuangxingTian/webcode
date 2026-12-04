@@ -23,6 +23,8 @@ import {
   isTurnSettled,
   type ToolActivityTurnEntry,
 } from "./tool_activity_overlay_view";
+import { createQuickBar, type WorkPanelQuickActions } from "./page_enhancements";
+import { getThemeMode, subscribeThemeMode } from "../modules/theme";
 import { getToolProgressText, getWorkPanelStatus, type WorkPanelStatus } from "./work_panel_status";
 
 const ELAPSED_UPDATE_INTERVAL_MS = 1000;
@@ -32,6 +34,7 @@ interface ItemStatusView { element: HTMLElement; item: ToolActivityItem }
 /** Shared floating panel for current tool activity and next-turn follow-ups. */
 export class ToolActivityOverlay {
   private readonly activityMount: HTMLDivElement;
+  private autoApproveTools = false;
   private autoSendState: AutoSendState | null = null;
   private currentEntry: ToolActivityTurnEntry | undefined;
   private currentTurnId: string | null = null;
@@ -56,7 +59,11 @@ export class ToolActivityOverlay {
   private ticker: ReturnType<typeof setInterval> | null = null;
   private workStatus: WorkPanelStatus | null = null;
 
-  public constructor(private readonly tracker: ToolActivityTracker, followUpQueue: FollowUpQueue) {
+  public constructor(
+    private readonly tracker: ToolActivityTracker,
+    followUpQueue: FollowUpQueue,
+    private readonly quickActions?: WorkPanelQuickActions
+  ) {
     const view = createOverlayView();
     this.host = view.host;
     this.launcher = view.launcher;
@@ -73,10 +80,10 @@ export class ToolActivityOverlay {
     this.dragController.bindHandle(this.launcher, true);
     observeLauncherWidth(this.launcher, this.dragController.scheduleClamp);
     this.bindLauncher();
-    const followUpComposer = new FollowUpComposer(followUpQueue,
-      (state) => this.handleFollowUpState(state), this.dragController.scheduleClamp);
-    view.panel.appendChild(followUpComposer.element);
+    const composer = new FollowUpComposer(followUpQueue, (s) => this.handleFollowUpState(s), this.dragController.scheduleClamp);
+    view.panel.appendChild(composer.element);
     this.tracker.subscribe((snapshot) => this.render(snapshot));
+    subscribeThemeMode(() => this.render(this.latestSnapshot));
     subscribeAutoSendState((state) => {
       this.autoSendState = state;
       this.updateTimedContent();
@@ -89,6 +96,12 @@ export class ToolActivityOverlay {
     if (this.enabled === enabled) {return;}
     this.enabled = enabled;
     if (!enabled) {this.expanded = false; this.historyVisible = false;}
+    this.render(this.latestSnapshot);
+  }
+
+  public setAutoApproveTools(enabled: boolean): void {
+    if (this.autoApproveTools === enabled) {return;}
+    this.autoApproveTools = enabled;
     this.render(this.latestSnapshot);
   }
 
@@ -109,6 +122,7 @@ export class ToolActivityOverlay {
   }
 
   private render(snapshot: ToolActivitySnapshot): void {
+    this.host.setAttribute("data-theme", getThemeMode());
     this.latestSnapshot = snapshot;
     const entries = getActivityTurnEntries(snapshot);
     const latestEntry = entries.at(-1);
@@ -136,7 +150,11 @@ export class ToolActivityOverlay {
   private renderCurrent(entry: ToolActivityTurnEntry | undefined, historyCount: number): void {
     this.host.className = this.expanded ? "work-panel-expanded" : "";
     this.launcher.setAttribute("aria-expanded", String(this.expanded));
-    this.headerMount.replaceChildren(this.createCurrentHeader(entry, historyCount));
+    const headerNodes: HTMLElement[] = [this.createCurrentHeader(entry, historyCount)];
+    if (this.quickActions) {
+      headerNodes.push(createQuickBar(this.quickActions, this.autoApproveTools));
+    }
+    this.headerMount.replaceChildren(...headerNodes);
     this.itemStatusViews.length = 0;
     this.activityMount.replaceChildren(...(entry ? [createTurnList(entry, "list", this.itemStatusViews)]
       : [createTextLine("activity-empty", t("work_panel_idle"))]));

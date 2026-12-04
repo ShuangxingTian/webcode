@@ -74,6 +74,15 @@ export const TOOL_ACTIVITY_STYLE_TEXT = `
   .summary { overflow: hidden; margin-top: 1px; color: #aeb5c2; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
   .summary:empty { display: none; }
   .actions { width: 124px; flex: 0 0 auto; display: flex; gap: 3px; }
+  .quick-bar { display: flex; align-items: center; gap: 6px; padding: 0 12px 10px; }
+  .quick-btn { flex: 1 1 0; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 0 10px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px;
+    background: rgba(255, 255, 255, .045); color: #d1d5db; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
+  .quick-btn:hover { background: rgba(255, 255, 255, .1); color: #f9fafb; border-color: rgba(255, 255, 255, .2); }
+  .quick-btn:disabled { opacity: .55; cursor: default; }
+  .quick-btn.active { color: #fde68a; background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .42); }
+  .quick-btn.active:hover { background: rgba(245, 158, 11, .24); }
   .icon-button, .history-button, .history-clear-button { height: 25px; padding: 0; border: 0; border-radius: 7px; color: #c8ced8;
     background: transparent; cursor: pointer; transition: background 140ms ease, color 140ms ease; }
   .icon-button { width: 25px; }
@@ -148,5 +157,48 @@ export const TOOL_ACTIVITY_STYLE_TEXT = `
     .launcher, .row, .status-dot { transition: none; }
     .launcher-mark.active, .mark.active, .row.executing .status-dot { animation: none; }
   }
+  :host([data-theme="light"]) { color-scheme: light;
+    --panel-bg: rgba(255, 255, 255, .96); --panel-border: #e2e8f0;
+    --card-bg: #f8fafc; --card-border: #e2e8f0; }
+  :host([data-theme="light"]) .launcher { color: #0f172a; border-color: #cbd5e1;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .12), 0 1px 3px rgba(15, 23, 42, .06); }
+  :host([data-theme="light"]) .launcher:hover { background: #ffffff; border-color: #94a3b8; }
+  :host([data-theme="light"]) .launcher-title { color: #64748b; }
+  :host([data-theme="light"]) .launcher-count { color: #1d4ed8; background: #dbeafe; border-color: #bfdbfe; }
+  :host([data-theme="light"]) .panel, :host([data-theme="light"]) .history-panel { color: #0f172a;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, .14), 0 2px 8px rgba(15, 23, 42, .07); }
+  :host([data-theme="light"]) .activity-empty, :host([data-theme="light"]) .history-header,
+  :host([data-theme="light"]) .list, :host([data-theme="light"]) .work-status { border-color: #e2e8f0; }
+  :host([data-theme="light"]) .activity-empty, :host([data-theme="light"]) .history-empty { color: #64748b; }
+  :host([data-theme="light"]) .title, :host([data-theme="light"]) .history-title,
+  :host([data-theme="light"]) .tool-name, :host([data-theme="light"]) .turn-name { color: #0f172a; }
+  :host([data-theme="light"]) .summary, :host([data-theme="light"]) .purpose,
+  :host([data-theme="light"]) .work-status-hint, :host([data-theme="light"]) .turn-meta { color: #475569; }
+  :host([data-theme="light"]) .quick-btn { border-color: #cbd5e1; background: #f8fafc; color: #334155; }
+  :host([data-theme="light"]) .quick-btn:hover { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; }
+  :host([data-theme="light"]) .quick-btn.active { color: #92400e; background: #fef3c7; border-color: #f59e0b; }
+  :host([data-theme="light"]) .quick-btn.active:hover { background: #fde68a; }
+  :host([data-theme="light"]) .icon-button, :host([data-theme="light"]) .history-button,
+  :host([data-theme="light"]) .history-clear-button { color: #475569; }
+  :host([data-theme="light"]) .icon-button:not(:disabled):hover, :host([data-theme="light"]) .history-button:hover,
+  :host([data-theme="light"]) .history-clear-button:not(:disabled):hover { color: #0f172a; background: #f1f5f9; }
+  :host([data-theme="light"]) .icon-button.close:not(:disabled):hover { color: #fff; background: #dc2626; }
+  :host([data-theme="light"]) .history-button.active { color: #1d4ed8; background: #dbeafe; }
+  :host([data-theme="light"]) .row:hover { background: #f1f5f9; border-color: #cbd5e1; }
+  :host([data-theme="light"]) .source-badge { border-color: #cbd5e1; color: #475569; background: #f1f5f9; }
+  :host([data-theme="light"]) .source-badge.network { border-color: #93c5fd; color: #1d4ed8; background: #dbeafe; }
+  :host([data-theme="light"]) .status { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
+  :host([data-theme="light"]) .row.awaiting_approval .status { color: #b45309; background: #fef3c7; border-color: #fcd34d; }
+  :host([data-theme="light"]) .row.executing .status { color: #1d4ed8; background: #dbeafe; border-color: #93c5fd; }
+  :host([data-theme="light"]) .row.succeeded .status { color: #047857; background: #dcfce7; border-color: #86efac; }
+  :host([data-theme="light"]) .row.failed .status, :host([data-theme="light"]) .row.rejected .status { color: #b91c1c; background: #fee2e2; border-color: #fca5a5; }
+  :host([data-theme="light"]) .detail { color: #1e40af; background: #eff6ff; border-color: #bfdbfe; }
+  :host([data-theme="light"]) .message { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+  :host([data-theme="light"]) .footer { color: #1d4ed8; background: #eff6ff; }
+  :host([data-theme="light"]) .footer.success { color: #047857; background: #ecfdf5; }
+  :host([data-theme="light"]) .footer.warn { color: #b45309; background: #fffbeb; }
+  :host([data-theme="light"]) .footer.error { color: #b91c1c; background: #fef2f2; }
+  :host([data-theme="light"]) .history-turn { border-color: #e2e8f0; background: #f8fafc; }
+  :host([data-theme="light"]) .history-turn-header { background: #f1f5f9; }
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
 `;

@@ -3,53 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <style>
+      :root {
+        color-scheme: light;
+        --bg: #ffffff;
+        --card: #ffffff;
+        --card-border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #475569;
+        --subtle: #64748b;
+        --divider: #e2e8f0;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --btn-sec-bg: #f1f5f9;
+        --btn-sec-hover: #e2e8f0;
+        --btn-sec-text: #334155;
+        --err-bg: #fef2f2;
+        --err-border: #fecaca;
+        --err-text: #b91c1c;
+        --warn-bg: #fffbeb;
+        --warn-border: #fde68a;
+        --warn-text: #b45309;
+        --info-bg: #eff6ff;
+        --info-border: #bfdbfe;
+        --info-text: #1d4ed8;
+        --ok-bg: #f0fdf4;
+        --ok-border: #bbf7d0;
+        --ok-text: #15803d;
+      }
+      :root[data-theme="dark"] {
+          color-scheme: dark;
+          --bg: #121418;
+          --card: #181a1f;
+          --card-border: rgba(255, 255, 255, 0.1);
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+          --subtle: #64748b;
+          --divider: rgba(255, 255, 255, 0.08);
+          --accent: #3b82f6;
+          --accent-hover: #2563eb;
+          --btn-sec-bg: rgba(255, 255, 255, 0.08);
+          --btn-sec-hover: rgba(255, 255, 255, 0.14);
+          --btn-sec-text: #e2e8f0;
+          --err-bg: rgba(239, 68, 68, 0.12);
+          --err-border: rgba(239, 68, 68, 0.3);
+          --err-text: #fca5a5;
+          --warn-bg: rgba(245, 158, 11, 0.12);
+          --warn-border: rgba(245, 158, 11, 0.3);
+          --warn-text: #fcd34d;
+          --info-bg: rgba(59, 130, 246, 0.12);
+          --info-border: rgba(59, 130, 246, 0.3);
+          --info-text: #93c5fd;
+          --ok-bg: rgba(34, 197, 94, 0.12);
+          --ok-border: rgba(34, 197, 94, 0.3);
+          --ok-text: #86efac;
+        }
       body {
-        width: 260px;
-        font-family: "Segoe UI", sans-serif;
-        background: #1e1e1e;
-        color: #eee;
-        padding: 15px;
+        width: 268px;
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 14px;
       }
       h2 {
-        margin: 0 0 15px 0;
-        font-size: 16px;
-        color: #fff;
+        margin: 0 0 12px 0;
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text);
         display: flex;
         align-items: center;
         gap: 8px;
       }
       .status-dot {
-        width: 10px;
-        height: 10px;
+        width: 9px;
+        height: 9px;
         border-radius: 50%;
-        background: #666;
+        background: var(--subtle);
       }
       .status-dot.online {
-        background: #4caf50;
-        box-shadow: 0 0 8px rgba(76, 175, 80, 0.4);
+        background: #22c55e;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
       }
       .status-dot.suspended {
-        background: #ffb74d;
-        box-shadow: 0 0 8px rgba(255, 183, 77, 0.35);
+        background: #f59e0b;
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
       }
       .status-dot.expired {
-        background: #ef5350;
-        box-shadow: 0 0 8px rgba(239, 83, 80, 0.35);
+        background: #ef4444;
+        box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
       }
-
       .card {
-        background: #252526;
-        border-radius: 6px;
-        padding: 12px;
-        margin-bottom: 12px;
-        border: 1px solid #333;
+        background: var(--card);
+        border-radius: 10px;
+        padding: 11px 12px;
+        margin-bottom: 10px;
+        border: 1px solid var(--card-border);
       }
-      .connected-stack {
+      .connected-stack, .disconnected-stack {
         display: flex;
         flex-direction: column;
         gap: 10px;
       }
-      .connected-stack .card {
+      .connected-stack .card, .disconnected-stack .card {
         margin-bottom: 0;
       }
       .status-card {
@@ -58,151 +113,70 @@
         justify-content: space-between;
         gap: 12px;
       }
-      .status-card.disconnected {
-        border-color: #4a3030;
-        background: #2a2424;
-      }
-      .status-card.suspended {
-        border-color: #5a482a;
-        background: #2e2a20;
-      }
-      .status-card.expired {
-        border-color: #61413a;
-        background: #2b2421;
-      }
-      .status-card.checking {
-        border-color: #3a4654;
-        background: #232a32;
-      }
+      .status-card.disconnected { border-color: var(--err-border); background: var(--err-bg); }
+      .status-card.suspended { border-color: var(--warn-border); background: var(--warn-bg); }
+      .status-card.expired { border-color: var(--err-border); background: var(--err-bg); }
+      .status-card.checking { border-color: var(--info-border); background: var(--info-bg); }
       .connection-label {
-        color: #fff;
+        color: var(--text);
         font-weight: 600;
         line-height: 1.35;
       }
-      .connection-label.disconnected {
-        color: #ffb4aa;
-      }
-      .connection-label.suspended {
-        color: #ffd89b;
-      }
-      .connection-label.expired {
-        color: #ffc0ad;
-      }
-      .connection-label.checking {
-        color: #cfe7ff;
-      }
+      .connection-label.disconnected, .connection-label.expired { color: var(--err-text); }
+      .connection-label.suspended { color: var(--warn-text); }
+      .connection-label.checking { color: var(--info-text); }
       .status-meta {
         flex: none;
-        color: #a6a6a6;
+        color: var(--subtle);
         font-size: 11px;
         line-height: 1.4;
         text-align: right;
         white-space: nowrap;
       }
-      .settings-card {
-        padding: 4px 12px;
-      }
-      .disconnected-stack {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .disconnected-stack .card {
-        margin-bottom: 0;
-      }
-      .suspended-hint {
-        color: #d9c7a4;
-        font-size: 12px;
-      }
+      .settings-card { padding: 4px 12px; }
+      .suspended-hint { color: var(--warn-text); font-size: 12px; }
       .expired-card {
-        background: #332c24;
-        border: 1px solid #6b5635;
-        border-radius: 6px;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        border-radius: 10px;
         box-sizing: border-box;
-        padding: 12px;
+        padding: 11px 12px;
       }
-      .expired-desc {
-        color: #f0d6a8;
-        font-size: 11px;
-      }
-      .install-card {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .section-title {
-        color: #fff;
-        font-size: 12px;
-        font-weight: 700;
-        margin-bottom: 6px;
-      }
-      .installed-action-card,
-      .marketplace-card {
-        border-radius: 6px;
+      .expired-desc { color: var(--warn-text); font-size: 11px; }
+      .install-card { display: flex; flex-direction: column; gap: 10px; }
+      .section-title { color: var(--text); font-size: 12px; font-weight: 650; margin-bottom: 5px; }
+      .installed-action-card, .marketplace-card {
+        border-radius: 10px;
         box-sizing: border-box;
-        padding: 12px;
+        padding: 11px 12px;
       }
-      .installed-action-card {
-        background: #263342;
-        border: 1px solid #365778;
-      }
-      .install-desc {
-        color: #cfe7ff;
-        font-size: 11px;
-      }
-      .marketplace-card {
-        background: #273629;
-        border: 1px solid #3f6344;
-      }
-      .marketplace-hint {
-        color: #aeb8ae;
-        font-size: 10px;
-        margin-bottom: 2px;
-      }
-      .marketplace-query {
-        color: #7bd88f;
-        font-size: 12px;
-        font-weight: 700;
-      }
+      .installed-action-card { background: var(--info-bg); border: 1px solid var(--info-border); }
+      .install-desc { color: var(--info-text); font-size: 11px; }
+      .marketplace-card { background: var(--ok-bg); border: 1px solid var(--ok-border); }
+      .marketplace-hint { color: var(--muted); font-size: 10px; margin-bottom: 2px; }
+      .marketplace-query { color: var(--ok-text); font-size: 12px; font-weight: 700; }
       .btn {
         display: block;
         width: 100%;
-        padding: 8px;
-        background: #3498db;
+        padding: 8px 10px;
+        background: var(--accent);
         border: none;
-        border-radius: 4px;
-        color: white;
+        border-radius: 8px;
+        color: #fff;
         cursor: pointer;
-        font-size: 13px;
+        font-size: 12.5px;
+        font-weight: 600;
         text-align: center;
         text-decoration: none;
         box-sizing: border-box;
+        transition: background 0.14s ease;
       }
-      .btn:hover {
-        background: #2980b9;
-      }
-      .btn:disabled {
-        background: #444;
-        cursor: not-allowed;
-        opacity: 0.7;
-      }
-      .btn.secondary {
-        background: #444;
-        margin-top: 8px;
-      }
-      .btn.secondary:hover {
-        background: #555;
-      }
-
-      .hidden {
-        display: none;
-      }
-      p {
-        margin: 0;
-        font-size: 13px;
-        line-height: 1.4;
-        color: #ccc;
-      }
+      .btn:hover { background: var(--accent-hover); }
+      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn.secondary { background: var(--btn-sec-bg); color: var(--btn-sec-text); margin-top: 8px; }
+      .btn.secondary:hover { background: var(--btn-sec-hover); }
+      .hidden { display: none; }
+      p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
       .checkbox-row {
         display: flex;
         align-items: center;
@@ -211,14 +185,9 @@
         font-size: 12px;
         min-height: 34px;
         margin-bottom: 0;
-        border-bottom: 1px solid #333;
+        border-bottom: 1px solid var(--divider);
       }
-      .checkbox-row:last-child {
-        border-bottom: none;
-      }
-      .session-setting-last {
-        border-bottom: none;
-      }
+      .checkbox-row:last-child, .session-setting-last { border-bottom: none; }
       .disclosure-button {
         display: flex;
         align-items: center;
@@ -228,24 +197,22 @@
         min-height: 34px;
         padding: 0;
         border: none;
-        border-top: 1px solid #333;
+        border-top: 1px solid var(--divider);
         background: transparent;
-        color: #d6d6d6;
+        color: var(--muted);
         cursor: pointer;
         font: inherit;
         font-size: 12px;
         text-align: left;
       }
-      .disclosure-button:hover {
-        color: #fff;
-      }
+      .disclosure-button:hover { color: var(--text); }
       .disclosure-caret {
         flex: none;
         width: 6px;
         height: 6px;
         margin-right: 3px;
-        border-right: 1.5px solid #aaa;
-        border-bottom: 1.5px solid #aaa;
+        border-right: 1.5px solid var(--subtle);
+        border-bottom: 1.5px solid var(--subtle);
         transform: rotate(45deg);
         transition: transform 0.12s ease;
       }
@@ -253,24 +220,10 @@
         margin-top: 5px;
         transform: rotate(225deg);
       }
-      .preset-panel {
-        border-top: 1px solid #333;
-      }
-      .preset-hint {
-        margin: 8px 0 2px;
-        color: #969696;
-        font-size: 10px;
-        line-height: 1.35;
-      }
-      .preset-row {
-        min-height: 46px;
-        padding: 7px 0;
-        border-bottom: none;
-      }
-      input[type="checkbox"] {
-        flex: none;
-        cursor: pointer;
-      }
+      .preset-panel { border-top: 1px solid var(--divider); }
+      .preset-hint { margin: 8px 0 2px; color: var(--subtle); font-size: 10px; line-height: 1.35; }
+      .preset-row { min-height: 44px; padding: 6px 0; border-bottom: none; }
+      input[type="checkbox"] { flex: none; cursor: pointer; accent-color: var(--accent); }
     </style>
   </head>
   <body>
@@ -282,7 +235,7 @@
     <div id="connectedView" class="hidden">
       <div class="connected-stack">
         <div class="card status-card">
-          <p id="connectedText" class="connection-label">✅ Connected to VS Code</p>
+          <p id="connectedText" class="connection-label">Connected to VS Code</p>
           <p class="status-meta">
             <span id="portLabel">Port</span>:
             <span id="portDisplay">-</span>
@@ -345,7 +298,7 @@
       <div class="disconnected-stack">
         <div id="disconnectedStatusCard" class="card status-card disconnected">
           <p id="disconnectedTitle" class="connection-label disconnected">
-            🔴 Disconnected from VS Code
+            Disconnected from VS Code
           </p>
         </div>
 
@@ -370,7 +323,7 @@
             </p>
             <p id="installedDesc" class="install-desc">
               Click
-              <span style="color: #3498db; font-weight: bold">webcode</span> in VS
+              <span style="color: var(--accent); font-weight: 650">webcode</span> in VS
               Code Status Bar (bottom right) and follow the steps to launch.
             </p>
           </div>

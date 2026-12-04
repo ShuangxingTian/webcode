@@ -16,6 +16,7 @@ import { DomToolActivityController } from "./dom_tool_activity";
 import { DomToolTurnController } from "./dom_tool_turn";
 import { FollowUpQueue } from "./follow_up_queue";
 import { FollowUpWorkController, OBSERVED_PAGE_WORK_ATTRIBUTES } from "./follow_up_work_controller";
+import { applyToolCallVisual, createWorkPanelQuickActions } from "./page_enhancements";
 import { hasPromptResourceChange, loadPromptsFromStorage } from "./prompt_resources";
 import { createNetworkCaptureRuntime } from "./network_capture_runtime";
 import { ResultDeliveryController } from "./result_delivery_controller";
@@ -85,6 +86,7 @@ function handleRuntimeMessage(request: unknown, sendResponse: RuntimeSendRespons
   }
   if (request.type === "SET_AUTO_APPROVE_TOOLS") {
     CONFIG.autoApproveTools = request.autoApproveTools === true;
+    workPanel.setAutoApproveTools(CONFIG.autoApproveTools);
     Logger.log(`Auto-Approve Tools: ${CONFIG.autoApproveTools}`, "info");
   }
   if (request.type === "STATUS_UPDATE") {
@@ -123,7 +125,10 @@ function applyStatusUpdateFields(request: StatusUpdateMessageRequest): void {
   if (typeof request.siteId === "string") {currentSiteId = request.siteId;}
   if (typeof request.autoSend === "boolean") {CONFIG.autoSend = request.autoSend;}
   if (!CONFIG.autoSend) {UI.cancelAutoSend();}
-  if (typeof request.autoApproveTools === "boolean") {CONFIG.autoApproveTools = request.autoApproveTools;}
+  if (typeof request.autoApproveTools === "boolean") {
+    CONFIG.autoApproveTools = request.autoApproveTools;
+    workPanel.setAutoApproveTools(CONFIG.autoApproveTools);
+  }
 }
 
 async function refreshConnectedState(): Promise<void> {
@@ -168,6 +173,7 @@ async function loadDOMConfig(): Promise<void> {
   const status = await getCurrentStatus();
   CONFIG.autoSend = status?.autoSend !== false;
   CONFIG.autoApproveTools = status?.autoApproveTools === true;
+  workPanel.setAutoApproveTools(CONFIG.autoApproveTools);
 
   if (!status?.connected || typeof status.siteId !== "string") {
     resetCurrentSite();
@@ -257,7 +263,14 @@ const toolActivityTracker = new ToolActivityTracker();
 const domToolActivity = new DomToolActivityController(toolActivityTracker);
 const domToolTurns = new DomToolTurnController(requestRegistry);
 const followUpQueue = new FollowUpQueue();
-const workPanel = new ToolActivityOverlay(toolActivityTracker, followUpQueue);
+const workPanel = new ToolActivityOverlay(toolActivityTracker, followUpQueue, createWorkPanelQuickActions({
+  autoInitPrompt,
+  getSelectors: () => DOM,
+  onAutoApproveSynced: (enabled) => {
+    CONFIG.autoApproveTools = enabled;
+    workPanel.setAutoApproveTools(enabled);
+  },
+}));
 let lastProgressLogTime = 0, lastProgressStatus = "";
 
 // === 性能优化: MutationObserver 取代 setInterval ===
@@ -360,6 +373,7 @@ function runMainLoop() {
   if (!latestCodeBlocks) { return; }
 
   const { messageIndex, messageElement, codeElements } = latestCodeBlocks;
+  UI.collapseWebcodeContextBlocks(DOM);
   const messageLocation = { conversationKey: location.href, messageIndex };
   const viewingVirtualizedHistory = UI.isLikelyViewingVirtualizedHistory(DOM);
   const isActiveDomTurn = domToolTurns.observeMessage(messageElement, messageLocation, viewingVirtualizedHistory);
@@ -408,24 +422,20 @@ function runMainLoop() {
         // 页面上出现新工具调用时，先取消已有自动发送，避免还没写回工具结果就把输入框发出去。
         UI.cancelAutoSend();
 
-        // 立即标记为处理中，让用户能看到该代码块已经被捕获并进入执行队列。
-        UI.markVisualProcessing(codeElement);
-
+        UI.markVisualProcessing(codeElement, payload);
         Logger.log(`${t("captured")}: ${payload.name}`, "info");
         logToolSummary(payload);
         toolExecutor.execute(payload, requestIdentity);
       } else {
-        // 已知调用不重复执行，只根据 registry 判断它还在处理中还是已经完成。
-        if (isProcessing) {
-          UI.markVisualProcessing(codeElement);
-        } else {
-          UI.markVisualSuccess(codeElement);
-        }
+        applyToolCallVisual(codeElement, payload, isProcessing, requestRegistry.getRecordedResult(requestIdentity.requestKey));
       }
     } catch (error) {
       if (!isActiveDomTurn) {
         if (viewingVirtualizedHistory) {logVirtualizedHistorySkip();}
         continue;
+      }
+      if (codeElement.dataset.mcpState !== "error") {
+        UI.markVisualProcessing(codeElement);
       }
 
       // 流式输出中 JSON 可能暂时不完整。tracker 会先等待文本稳定，确认失败后才回填协议错误。

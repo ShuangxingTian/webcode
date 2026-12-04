@@ -11,6 +11,7 @@ import {
     type BackgroundShellExecutionPlan
 } from '../servers/backgroundShell';
 import { assessCommandToolRisk } from '../servers/commandToolRisk';
+import { pruneLongCommandError } from './commandErrorPruner';
 
 export const executeCommandTool: LocalTool = {
     serverId: 'internal',
@@ -57,8 +58,13 @@ export const executeCommandTool: LocalTool = {
                 timeout
             );
             const isError = result.exitCode !== 0;
-            const stdout = result.stdout.trim();
-            const stderr = result.stderr.trim();
+            const rawStdout = result.stdout.trim();
+            const rawStderr = result.stderr.trim();
+            const pruned = isError
+                ? await pruneLongCommandError(context.workspaceRoot, rawStdout, rawStderr)
+                : { pruned: false, stdout: rawStdout, stderr: rawStderr };
+            const stdout = pruned.stdout;
+            const stderr = pruned.stderr;
             const status = isError ? 'error' : (stderr ? 'completed_with_stderr' : 'success');
 
             return jsonResult({
@@ -71,6 +77,7 @@ export const executeCommandTool: LocalTool = {
                 }),
                 stdout,
                 stderr,
+                ...(pruned.fullLogPath ? { fullLogPath: pruned.fullLogPath } : {}),
                 exitCode: result.exitCode,
                 signal: result.signal,
                 shell: {

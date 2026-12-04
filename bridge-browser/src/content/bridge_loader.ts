@@ -1,4 +1,5 @@
 import { BRANDING, BRIDGE_PROTOCOL_VERSION } from '@webcode/shared';
+import { getThemeMode, subscribeThemeMode } from '../modules/theme';
 import { type HandshakeResponse } from '../types';
 
 type BridgeLoaderI18n = {
@@ -52,10 +53,10 @@ type ReadHandshakeParamsResult =
 const I18N: Record<"en" | "zh", BridgeLoaderI18n> = {
   en: {
     invalidLinkParameters: "Invalid Link Parameters",
-    extensionNotDetectedTitle: "❌ Extension Not Detected",
+    extensionNotDetectedTitle: "Extension Not Detected",
     extensionNotDetectedDesc: `Please ensure '${BRANDING.bridgeName}' extension is installed and enabled.`,
-    connectedRedirecting: "✅ Connected! Redirecting...",
-    connectionConflictTitle: "⚠️ Connection Conflict",
+    connectedRedirecting: "Connected, redirecting...",
+    connectionConflictTitle: "Connection Conflict",
     connectionConflictBody: (port: number) =>
       `VS Code (Port ${port}) is already connected to another tab.<br>Do you want to switch the connection here?`,
     versionMismatchTitle: "Version Mismatch",
@@ -72,10 +73,10 @@ const I18N: Record<"en" | "zh", BridgeLoaderI18n> = {
   },
   zh: {
     invalidLinkParameters: "链接参数无效",
-    extensionNotDetectedTitle: "❌ 未检测到扩展",
+    extensionNotDetectedTitle: "未检测到扩展",
     extensionNotDetectedDesc: `请确认已安装并启用 “${BRANDING.bridgeName}” 浏览器扩展。`,
-    connectedRedirecting: "✅ 已连接，正在跳转...",
-    connectionConflictTitle: "⚠️ 连接冲突",
+    connectedRedirecting: "已连接，正在跳转...",
+    connectionConflictTitle: "连接冲突",
     connectionConflictBody: (port: number) => `VS Code（端口 ${port}）当前已连接到另一个标签页。<br>要切换到这个页面吗？`,
     versionMismatchTitle: "版本不一致",
     browserBridgeOutdatedBody: (vscodeVersion: string, browserVersion: string) =>
@@ -94,6 +95,8 @@ const I18N: Record<"en" | "zh", BridgeLoaderI18n> = {
 const i18n = I18N[navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"];
 
 document.documentElement.setAttribute("data-extension-installed", "true");
+document.documentElement.setAttribute("data-theme", getThemeMode());
+subscribeThemeMode((theme) => document.documentElement.setAttribute("data-theme", theme));
 
 if (document.readyState === "loading") {
   window.addEventListener("DOMContentLoaded", startHandshake);

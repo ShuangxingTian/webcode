@@ -9,6 +9,7 @@ gateway-vscode/browser-extension/
 .DS_Store
 release
 .claude
+.webcode/
 out/
 .agents
 skills
