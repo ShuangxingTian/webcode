@@ -49,7 +49,6 @@ const BUILTIN_AI_SITES: ResolvedAiSiteConfig[] = [
             channels: ['commentary'],
             enabled: true,
             method: 'POST',
-            strategy: 'network-preferred',
             transport: 'fetch-sse',
             url: 'https://chatgpt.com/backend-api/f/conversation'
         },
@@ -99,7 +98,6 @@ const BUILTIN_AI_SITES: ResolvedAiSiteConfig[] = [
             channels: ['response'],
             enabled: true,
             method: 'POST',
-            strategy: 'network-preferred',
             transport: 'xhr-sse',
             url: 'https://chat.deepseek.com/api/v0/chat/completion'
         },
@@ -336,7 +334,6 @@ function resolveSiteNetworkCaptureConfig(
         channels: capture.channels ?? ['commentary'],
         enabled: capture.enabled ?? true,
         method: capture.method ?? 'POST',
-        strategy: capture.strategy ?? 'network-preferred',
         transport: capture.transport ?? 'fetch-sse',
         url: capture.url
     };

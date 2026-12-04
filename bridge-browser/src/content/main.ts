@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- content 主入口负责连接状态机、DOM 观察、主循环与审批轮询的装配，属于单一职责的编排文件，整体拆分成本高于收益。 */
 import { t } from "../modules/i18n";
 import { Logger } from "../modules/logger";
 import * as UI from "../modules/ui";
@@ -9,6 +10,7 @@ import {
   type StatusUpdateMessageRequest, type SyncedAiSite,
 } from "../types";
 import { AutoInitPromptController } from "./auto_init_prompt";
+import { createCodexApprovalsController } from "./codex_approvals";
 import { createApprovalState, parseStoredApprovalEntries, type ApprovalState } from "./approval_policy";
 import { DomToolActivityController } from "./dom_tool_activity";
 import { DomToolTurnController } from "./dom_tool_turn";
@@ -96,6 +98,7 @@ function handleStatusUpdate(request: StatusUpdateMessageRequest): void {
   const wasSiteId = currentSiteId;
 
   applyStatusUpdateFields(request);
+  codexApprovals.updateConnection(isClientConnected);
 
   if (!isClientConnected) {
     resetCurrentSite();
@@ -154,6 +157,13 @@ const autoInitPrompt = new AutoInitPromptController({
   loadPromptsFromStorage,
 });
 
+// 浏览器侧 Codex 人工审批轮询：仅在已连接时工作，审批由真实用户逐次确认。
+const codexApprovals = createCodexApprovalsController(
+  () => isClientConnected,
+  () => toolExecutor.hasActiveCodexRequests(),
+  () => toolExecutor.getActiveCodexRequestKeys()
+);
+
 async function loadDOMConfig(): Promise<void> {
   const status = await getCurrentStatus();
   CONFIG.autoSend = status?.autoSend !== false;
@@ -161,11 +171,13 @@ async function loadDOMConfig(): Promise<void> {
 
   if (!status?.connected || typeof status.siteId !== "string") {
     resetCurrentSite();
+    codexApprovals.updateConnection(false);
     console.log(`${BRANDING.productName}: Current tab is not connected to a configured site. Idle.`);
     return;
   }
 
   isClientConnected = true;
+  codexApprovals.updateConnection(true);
   currentSiteId = status.siteId;
   if (typeof status.workspaceId === "string") {
     currentWorkspaceId = status.workspaceId;
@@ -206,6 +218,7 @@ function applySyncedSiteConfig(siteId: string, sites: SyncedAiSite[]): void {
 }
 
 function resetCurrentSite(): void {
+  codexApprovals.updateConnection(false);
   UI.cancelAutoSend();
   domToolActivity.reset();
   domToolTurns.reset();
@@ -524,6 +537,7 @@ function startObserver() {
   chrome.runtime.sendMessage({ type: "GET_STATUS" }, async (response: unknown) => {
     if (isStatusResponse(response) && response.connected) {
       isClientConnected = true;
+      codexApprovals.updateConnection(true);
       if (typeof response.workspaceId === "string") {
         currentWorkspaceId = response.workspaceId;
         await loadWorkspaceData(currentWorkspaceId);
@@ -538,6 +552,7 @@ function startObserver() {
       runMainLoop();
     } else {
       isClientConnected = false;
+      codexApprovals.updateConnection(false);
       console.log(`${BRANDING.productName} loaded for ${currentSiteName} (Disconnected - Idle)`);
       // Optional: Inform user that connection is missing
     }

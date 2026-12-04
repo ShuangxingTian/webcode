@@ -5,6 +5,7 @@ import { buildBridgeUrl } from './extension/bridgeUrl';
 import { createBrowserExtensionManager } from './extension/browserExtensionManager';
 import { registerGatewayConnectCommand } from './extension/connectCommand';
 import { registerCopyContextCommand } from './extension/copyContextCommand';
+import { registerCodexSubagentCommands } from './extension/codexSubagentCommands';
 import { registerIsolatedProfileCleanupCommand } from './extension/isolatedProfileCleanupCommand';
 import {
     createGatewayServiceController,
@@ -15,6 +16,7 @@ import { updateGatewayStatusBar } from './extension/statusBar';
 import { GatewayManager } from './gateway';
 import { createGatewayRuntimeTraceSinkFromEnvironment } from './gateway/runtimeTrace';
 import { t } from './i18n';
+import { disposeAllCodexSubagents } from './tools/codex-subagent';
 import {
     findAiSiteById,
     getConfiguredAiSites,
@@ -120,6 +122,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gatewa
     // 该命令和网关服务本身没有运行依赖，所以激活时直接注册。
     registerCopyContextCommand(context);
     registerIsolatedProfileCleanupCommand(context);
+    registerCodexSubagentCommands(context);
 
     // 注册状态栏点击后的主菜单命令。菜单会根据 serviceController 当前状态切换：
     // starting 时显示日志，offline 时提供启动/日志/设置，online 时提供打开站点、
@@ -183,4 +186,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Gatewa
     }
 
     return api;
+}
+
+export async function deactivate(): Promise<void> {
+    await disposeAllCodexSubagents();
 }

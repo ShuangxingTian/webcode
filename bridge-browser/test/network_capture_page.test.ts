@@ -76,7 +76,6 @@ const CAPTURE_CONFIG: SiteNetworkCaptureConfig = {
   channels: ["response"],
   enabled: true,
   method: "POST",
-  strategy: "network-preferred",
   transport: "xhr-sse",
   url: "https://chat.deepseek.com/api/v0/chat/completion",
 };

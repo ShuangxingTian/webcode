@@ -19,6 +19,7 @@ import {
 } from './gateway/bridgeRoute';
 import { BridgeSessionManager } from './gateway/bridgeSession';
 import { registerConfigRoutes } from './gateway/initRoutes';
+import { registerCodexApprovalRoutes } from './gateway/codexApprovalRoutes';
 import { DEFAULT_IDLE_TIMEOUT_MINUTES, formatIdleTimeoutMinutes } from './gateway/idleTimeout';
 import {
     createAuthMiddleware,
@@ -33,6 +34,7 @@ import {
     createToolPreflightHandler
 } from './gateway/toolCallRoute';
 import { generateGroupedTools } from './gateway/toolGroups';
+import { disposeAllCodexSubagents } from './tools/codex-subagent';
 import type {
     ConnectedClient,
     GatewayConfig,
@@ -137,7 +139,10 @@ export class GatewayManager {
         return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
     }
 
-    private createToolExecutionContext(): ToolExecutionContext {
+    private createToolExecutionContext(options: {
+        internalCallId?: string;
+        allowAllPermissions?: boolean;
+    } = {}): ToolExecutionContext {
         return {
             workspaceRoot: this.getPrimaryWorkspaceRoot(),
             outputChannel: this.outputChannel,
@@ -146,6 +151,8 @@ export class GatewayManager {
             skillDirectories: this.skillDirectories,
             commandShellPath: this.commandShellPath,
             commandAllowedRoots: this.commandAllowedRoots,
+            internalCallId: options.internalCallId,
+            allowAllPermissions: options.allowAllPermissions,
             listTools: () => this._generateGroupedTools(),
             getToolDefinition: (name: string) => this.getToolDefinition(name)
         };
@@ -202,11 +209,15 @@ export class GatewayManager {
         ));
         this.app.use(createGatewayActivityMiddleware(() => this.resetWatchdog()));
 
+        registerCodexApprovalRoutes(this.app);
         registerConfigRoutes(this.app, config, this.log.bind(this));
 
         const toolCallOptions = {
             commandApprovalManager: this.commandApprovalManager,
-            createToolExecutionContext: () => this.createToolExecutionContext(),
+            createToolExecutionContext: (options?: {
+                internalCallId?: string;
+                allowAllPermissions?: boolean;
+            }) => this.createToolExecutionContext(options),
             error: this.error.bind(this),
             getToolDefinition: (name: string) => this.getToolDefinition(name),
             getWorkspaceRoot: () => this.getPrimaryWorkspaceRoot(),
@@ -265,6 +276,9 @@ export class GatewayManager {
 
                 if (!this.app) {return;}
                 this.server = this.app.listen(currentPort, '127.0.0.1', () => {
+                    if (this.server) {
+                        this.server.requestTimeout = 0;
+                    }
                     this.log(`🌐 Gateway running on http://127.0.0.1:${currentPort}`);
                     this.trace({
                         event: 'gateway_started',
@@ -298,8 +312,12 @@ export class GatewayManager {
         });
     }
 
-    // eslint-disable-next-line @typescript-eslint/require-await
     async stop() {
+        try {
+            await disposeAllCodexSubagents();
+        } catch (error) {
+            this.log(`Codex subagent cleanup failed: ${getErrorMessage(error)}`);
+        }
         if (this.watchdogTimer) {
             clearTimeout(this.watchdogTimer);
             this.watchdogTimer = null;

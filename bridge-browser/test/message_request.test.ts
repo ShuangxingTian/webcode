@@ -31,6 +31,8 @@ const validMessages = {
     payload: { name: "execute_command", arguments: { command: "git status" } },
   },
   APPROVE_TOOL: { type: "APPROVE_TOOL", challengeId: "challenge-id" },
+  LIST_CODEX_APPROVALS: { type: "LIST_CODEX_APPROVALS" },
+  RESOLVE_CODEX_APPROVAL: { type: "RESOLVE_CODEX_APPROVAL", id: "approval-id", approved: true },
   SHOW_NOTIFICATION: {
     type: "SHOW_NOTIFICATION",
     title: "Complete",
@@ -80,6 +82,8 @@ const backgroundMessageTypes = new Set<MessageRequest["type"]>([
   "EXECUTE_TOOL",
   "PREFLIGHT_TOOL",
   "APPROVE_TOOL",
+  "LIST_CODEX_APPROVALS",
+  "RESOLVE_CODEX_APPROVAL",
   "SHOW_NOTIFICATION",
   "SYNC_CONFIG",
   "SET_LOG_VISIBLE",

@@ -42,7 +42,6 @@ const CAPTURE_CONFIG: SiteNetworkCaptureConfig = {
   channels: ["analysis"],
   enabled: true,
   method: "POST",
-  strategy: "network-preferred",
   transport: "fetch-sse",
   url: "https://chatgpt.com/backend-api/f/conversation",
 };

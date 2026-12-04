@@ -39,7 +39,6 @@ suite('gateway init route helpers', () => {
                 channels: ['commentary'],
                 enabled: true,
                 method: 'POST',
-                strategy: 'network-preferred',
                 transport: 'fetch-sse',
                 url: 'https://chatgpt.com/backend-api/f/conversation'
             },

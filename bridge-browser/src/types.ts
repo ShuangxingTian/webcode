@@ -52,6 +52,16 @@ export interface ApproveToolMessageRequest {
   challengeId: string;
 }
 
+export interface ListCodexApprovalsMessageRequest {
+  type: "LIST_CODEX_APPROVALS";
+}
+
+export interface ResolveCodexApprovalMessageRequest {
+  type: "RESOLVE_CODEX_APPROVAL";
+  id: string;
+  approved: boolean;
+}
+
 export interface ShowNotificationMessageRequest {
   type: "SHOW_NOTIFICATION";
   title?: string;
@@ -135,6 +145,8 @@ export type MessageRequest =
   | ExecuteToolMessageRequest
   | PreflightToolMessageRequest
   | ApproveToolMessageRequest
+  | ListCodexApprovalsMessageRequest
+  | ResolveCodexApprovalMessageRequest
   | ShowNotificationMessageRequest
   | SyncConfigMessageRequest
   | SetLogVisibleMessageRequest
@@ -157,6 +169,8 @@ export type BackgroundActionRuntimeMessageRequest =
   | ExecuteToolMessageRequest
   | PreflightToolMessageRequest
   | ApproveToolMessageRequest
+  | ListCodexApprovalsMessageRequest
+  | ResolveCodexApprovalMessageRequest
   | ShowNotificationMessageRequest
   | SyncConfigMessageRequest;
 
@@ -251,6 +265,9 @@ const MESSAGE_REQUEST_VALIDATORS = {
     isOptionalString(value.approvalToken),
   PREFLIGHT_TOOL: (value) => isToolExecutionTransportPayload(value.payload),
   APPROVE_TOOL: (value) => typeof value.challengeId === "string",
+  LIST_CODEX_APPROVALS: () => true,
+  RESOLVE_CODEX_APPROVAL: (value) =>
+    typeof value.id === "string" && typeof value.approved === "boolean",
   SHOW_NOTIFICATION: (value) =>
     isOptionalString(value.title) &&
     isOptionalString(value.message) &&
@@ -290,6 +307,8 @@ const BACKGROUND_RUNTIME_MESSAGE_TYPES = new Set<MessageRequest["type"]>([
   "EXECUTE_TOOL",
   "PREFLIGHT_TOOL",
   "APPROVE_TOOL",
+  "LIST_CODEX_APPROVALS",
+  "RESOLVE_CODEX_APPROVAL",
   "SHOW_NOTIFICATION",
   "SYNC_CONFIG",
   "SET_LOG_VISIBLE",

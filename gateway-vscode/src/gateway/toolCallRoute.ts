@@ -19,7 +19,10 @@ import type { CommandApprovalManager } from './commandApproval';
 
 type ToolCallHandlerOptions = {
     commandApprovalManager: CommandApprovalManager;
-    createToolExecutionContext: () => ToolExecutionContext;
+    createToolExecutionContext: (options?: {
+        internalCallId?: string;
+        allowAllPermissions?: boolean;
+    }) => ToolExecutionContext;
     error: GatewayErrorLogger;
     getToolDefinition: (name: string) => ToolDefinition | null;
     getWorkspaceRoot: () => string | null;
@@ -30,6 +33,7 @@ type ToolCallHandlerOptions = {
 };
 
 type ParsedToolCallRequest = {
+    allowAllPermissions: boolean;
     approvalToken?: string;
     args: Record<string, unknown>;
     name: string;
@@ -172,7 +176,8 @@ function parseToolCallRequest(
 
     const internalCallId = readOptionalString(payload.internal_call_id);
     const approvalToken = readOptionalString(payload.approval_token);
-    return { approvalToken, args: rawArgs, internalCallId, name };
+    const allowAllPermissions = (payload as Record<string, unknown>).allow_all_permissions === true;
+    return { allowAllPermissions, approvalToken, args: rawArgs, internalCallId, name };
 }
 
 async function executeLocalTool(
@@ -183,7 +188,10 @@ async function executeLocalTool(
     options: ToolCallHandlerOptions
 ) {
     try {
-        const context = options.createToolExecutionContext();
+        const context = options.createToolExecutionContext({
+            internalCallId: request.internalCallId,
+            allowAllPermissions: request.allowAllPermissions
+        });
         const authorized = await authorizeLocalTool(localTool, request, context, res, options);
         if (!authorized) {
             return;
@@ -301,7 +309,7 @@ async function authorizeLocalTool(
         sendToolError(res, 400, `Security Error: ${preflight.assessment.reasons.join(' ')}`);
         return false;
     }
-    if (preflight.assessment.level !== 'requires_confirmation') {
+    if (preflight.assessment.level !== 'requires_confirmation' || context.allowAllPermissions) {
         return true;
     }
 

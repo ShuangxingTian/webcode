@@ -17,6 +17,8 @@ import { grantCommandApproval, preflightCommand } from "./command_preflight";
 import type { ToolActivityStatus } from "./tool_activity";
 import { type ToolRequestIdentity, type ToolRequestRegistry } from "./tool_request_registry";
 
+const CODEX_SUBAGENT_TOOL_NAMES = new Set(["codex_subagent", "codex_subagent_batch"]);
+
 interface ToolExecutorOptions {
   getSelectors: () => SiteSelectors | null;
   getSiteId: () => string | null;
@@ -55,6 +57,8 @@ export class ToolExecutor {
   private readonly toolExecutionQueue: ToolExecutionRequest[] = [];
   private isApprovalQueueRunning = false;
   private isToolExecutionQueueRunning = false;
+  /** 正在执行（含排队/审批/执行中）的 Codex 子代理工具调用的 requestKey。 */
+  private readonly activeCodexRequestKeys = new Set<string>();
 
   public constructor(private readonly options: ToolExecutorOptions) {}
 
@@ -65,9 +69,22 @@ export class ToolExecutor {
     };
 
     // Normal capture flow assigns a stable identity in ToolCallTracker before execution.
+    if (CODEX_SUBAGENT_TOOL_NAMES.has(payload.name)) {
+      this.activeCodexRequestKeys.add(identity.requestKey);
+    }
     this.options.onActivityStatusChange(identity, "queued");
     this.toolExecutionQueue.push(request);
     void this.processToolExecutionQueue();
+  }
+
+  /** 是否有正在执行（含排队/审批/执行中）的 Codex 子代理工具调用。 */
+  public hasActiveCodexRequests(): boolean {
+    return this.activeCodexRequestKeys.size > 0;
+  }
+
+  /** 返回当前标签页活跃的 Codex 子代理 requestKey 集合，用于多标签页审批隔离。 */
+  public getActiveCodexRequestKeys(): ReadonlySet<string> {
+    return this.activeCodexRequestKeys;
   }
 
   private queueApprovalIfNeeded(request: ToolExecutionRequest): Promise<boolean> | null {
@@ -137,6 +154,8 @@ export class ToolExecutor {
           await this.runQueuedTool(request);
         } catch (error) {
           this.failQueuedTool(request, error);
+        } finally {
+          this.activeCodexRequestKeys.delete(request.identity.requestKey);
         }
       }
     } finally {
@@ -160,28 +179,43 @@ export class ToolExecutor {
     }
 
     const preflight = await preflightCommand(request.payload);
-    let approvalToken: string | undefined;
+    const resolution = await this.resolveRiskApproval(request, preflight);
+    if (!resolution.approved) {return;}
+
+    this.options.onActivityStatusChange(request.identity, "executing");
+    await this.performExecution(request, resolution.approvalToken);
+  }
+
+  /**
+   * 根据命令预检结果决定是否放行，并返回可选的审批 token。
+   * blocked 直接抛错拒绝；requires_confirmation 在完全权限模式下直接放行，
+   * 否则弹窗申请 token；其余高风险走通用审批队列。
+   */
+  private async resolveRiskApproval(
+    request: ToolExecutionRequest,
+    preflight: Awaited<ReturnType<typeof preflightCommand>>
+  ): Promise<{ approved: boolean; approvalToken?: string }> {
     if (preflight?.risk?.level === "blocked") {
       throw new Error(`Command blocked by security policy: ${preflight.risk.reasons.join(" ")}`);
     }
-    if (preflight?.risk?.level === "requires_confirmation") {
-      this.options.onActivityStatusChange(request.identity, "awaiting_approval");
-      const approved = await this.requestToolApproval(request, {
-        mandatory: true,
-        riskReasons: preflight.risk.reasons,
-      });
-      if (!approved) {return;}
-      if (!preflight.challengeId) {
-        throw new Error("Gateway did not return a command approval challenge.");
-      }
-      approvalToken = await grantCommandApproval(preflight.challengeId);
-    } else {
-      const approved = await this.waitForApproval(request);
-      if (!approved) {return;}
+    if (preflight?.risk?.level !== "requires_confirmation") {
+      return { approved: await this.waitForApproval(request) };
     }
-
-    this.options.onActivityStatusChange(request.identity, "executing");
-    await this.performExecution(request, approvalToken);
+    // 完全权限模式下，高风险命令不再弹窗、不再申请 approval token，直接执行。
+    if (this.options.getAutoApproveTools()) {
+      Logger.log(`⚡ Auto-approved high-risk command: ${request.payload.name}`, "warn");
+      return { approved: true };
+    }
+    this.options.onActivityStatusChange(request.identity, "awaiting_approval");
+    const approved = await this.requestToolApproval(request, {
+      mandatory: true,
+      riskReasons: preflight.risk.reasons,
+    });
+    if (!approved) {return { approved: false };}
+    if (!preflight.challengeId) {
+      throw new Error("Gateway did not return a command approval challenge.");
+    }
+    return { approved: true, approvalToken: await grantCommandApproval(preflight.challengeId) };
   }
 
   private async waitForApproval(request: ToolExecutionRequest): Promise<boolean> {

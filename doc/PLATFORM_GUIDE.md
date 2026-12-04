@@ -57,7 +57,7 @@ VS Code 端完整站点结构：
 
 - `capture`
   - 可选的网络响应捕获配置，用于 DOM 中不存在或尚未展开的工具调用。
-  - 配置通过 `/v1/init` 下发，但只允许选择扩展内置的 transport、strategy 和 adapter，
+  - 配置通过 `/v1/init` 下发，但只允许选择扩展内置的 transport 和 adapter，
     不会从远端下载或执行解析代码。
   - 即使启用网络捕获，仍需要 selectors 来回填工具结果和触发发送。
 
@@ -270,7 +270,6 @@ selectors 建议：
 {
   "capture": {
     "enabled": true,
-    "strategy": "network-preferred",
     "transport": "fetch-sse",
     "method": "POST",
     "url": "https://chatgpt.com/backend-api/f/conversation",

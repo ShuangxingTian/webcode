@@ -17,7 +17,7 @@ import {
 import { playAttentionSound } from './attention_sound';
 import { handleHandshake } from './connection';
 import { getErrorMessage } from './errors';
-import { approveTool, executeTool, preflightTool } from './gateway';
+import { approveTool, executeTool, listCodexApprovals, preflightTool, resolveCodexApproval } from './gateway';
 import { showNotification, updateWindowAttention } from './notifications';
 import { getSessionPresetSettings, updateDefaultAutoApproveTools, type SessionPresetSettings } from './presets';
 import { checkGatewayHealth, expireGatewaySession, type GatewayHealthStatus } from './session_health';
@@ -83,6 +83,12 @@ function dispatchActionRuntimeMessage(
       return true;
     case "APPROVE_TOOL":
       respondAsync(approveTool(request, currentTabId, sender.url), sendResponse);
+      return true;
+    case "LIST_CODEX_APPROVALS":
+      respondAsync(listCodexApprovals(request, currentTabId, sender.url), sendResponse);
+      return true;
+    case "RESOLVE_CODEX_APPROVAL":
+      respondAsync(resolveCodexApproval(request, currentTabId, sender.url), sendResponse);
       return true;
     case "SHOW_NOTIFICATION":
       respondAsync(showNotification(request, sender), sendResponse);

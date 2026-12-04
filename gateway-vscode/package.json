@@ -33,47 +33,120 @@
     "commands": [
       {
         "command": "gateway-vscode.restart",
-        "title": "MCP: Restart Gateway Server"
+        "title": "%command.gateway-vscode.restart.title%"
       },
       {
         "command": "webcode-gateway.copyContext",
-        "title": "webcode: Copy Context"
+        "title": "%command.webcode-gateway.copyContext.title%"
       },
       {
         "command": "webcode-gateway.resetIsolatedBrowserProfiles",
-        "title": "webcode: Reset Isolated Browser Profiles"
+        "title": "%command.webcode-gateway.resetIsolatedBrowserProfiles.title%"
       },
       {
         "command": "webcode-gateway.cleanLegacyIsolatedBrowserProfiles",
-        "title": "webcode: Clean Legacy Isolated Browser Profiles"
+        "title": "%command.webcode-gateway.cleanLegacyIsolatedBrowserProfiles.title%"
+      },
+      {
+        "command": "webcode-gateway.cleanupCodexWorktrees",
+        "title": "%command.webcode-gateway.cleanupCodexWorktrees.title%"
+      },
+      {
+        "command": "webcode-gateway.terminateAllCodexSubagents",
+        "title": "%command.webcode-gateway.terminateAllCodexSubagents.title%"
       }
     ],
     "configuration": {
-      "title": "MCP Gateway",
+      "title": "%configuration.title%",
       "properties": {
+        "webcodeGateway.codexSubagent.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.enabled.description%"
+        },
+        "webcodeGateway.codexSubagent.allowAllPermissions": {
+          "type": "boolean",
+          "default": false,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.allowAllPermissions.description%"
+        },
+        "webcodeGateway.codexSubagent.executable": {
+          "type": "string",
+          "default": "codex",
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.executable.description%"
+        },
+        "webcodeGateway.codexSubagent.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.defaultModel.description%"
+        },
+        "webcodeGateway.codexSubagent.defaultSandbox": {
+          "type": "string",
+          "enum": ["read-only", "workspace-write"],
+          "default": "read-only",
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.defaultSandbox.description%"
+        },
+        "webcodeGateway.codexSubagent.maxConcurrency": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 4,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.maxConcurrency.description%"
+        },
+        "webcodeGateway.codexSubagent.defaultTimeoutSeconds": {
+          "type": "integer",
+          "default": 300,
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.defaultTimeoutSeconds.description%"
+        },
+        "webcodeGateway.codexSubagent.disposeGraceSeconds": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 60,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.disposeGraceSeconds.description%"
+        },
+        "webcodeGateway.codexSubagent.worktreeBaseDir": {
+          "type": "string",
+          "default": "",
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.worktreeBaseDir.description%"
+        },
+        "webcodeGateway.codexSubagent.autoCleanupCleanWorktree": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.autoCleanupCleanWorktree.description%"
+        },
+        "webcodeGateway.codexSubagent.extraEnv": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "%configuration.properties.webcodeGateway.codexSubagent.extraEnv.description%"
+        },
         "webcodeGateway.aiSites": {
           "type": "array",
           "default": [],
-          "description": "User-defined list of AI platforms. Leave empty to use the built-in platform registry managed by the VS Code extension.",
+          "description": "%configuration.properties.webcodeGateway.aiSites.description%",
           "items": {
             "type": "object",
             "properties": {
               "id": {
                 "type": "string",
-                "description": "Stable site id. Use a built-in id such as chatgpt to override that site, or a new id to add a complete custom site."
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.id.description%"
               },
               "name": {
                 "type": "string",
-                "description": "Display name"
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.name.description%"
               },
               "address": {
                 "type": "string",
-                "description": "URL of the AI service"
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.address.description%"
               },
               "showQuickLaunch": {
                 "type": "boolean",
                 "default": true,
-                "description": "Show in the main quick pick menu"
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.showQuickLaunch.description%"
               },
               "browser": {
                 "type": "string",
@@ -87,27 +160,21 @@
                   "isolated-edge"
                 ],
                 "default": "default",
-                "description": "Specific browser for this site (overrides global setting). Use user-profile-chrome or user-profile-edge to launch the normal profile and try to apply anti-freeze flags. Use isolated-chrome or isolated-edge to launch a dedicated profile with the bridge extension and anti-freeze flags."
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.browser.description%"
               },
               "autoSendDelaySeconds": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 300,
-                "description": "Seconds to wait after returning tool results before automatically sending on this site. Send retries respect this delay. Omit to inherit the built-in site value, or use 0 for no additional wait. Sites without a configured delay use 0."
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.autoSendDelaySeconds.description%"
               },
               "capture": {
                 "type": "object",
-                "description": "Optional browser response capture configuration. Parser implementations remain bundled with webcode.",
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.capture.description%",
                 "properties": {
                   "enabled": {
                     "type": "boolean",
                     "default": true
-                  },
-                  "strategy": {
-                    "type": "string",
-                    "enum": [
-                      "network-preferred"
-                    ]
                   },
                   "transport": {
                     "type": "string",
@@ -125,7 +192,7 @@
                   },
                   "url": {
                     "type": "string",
-                    "description": "Exact response endpoint; query parameters are ignored when matching."
+                    "description": "%configuration.properties.webcodeGateway.aiSites.properties.capture.properties.url.description%"
                   },
                   "adapter": {
                     "type": "string",
@@ -145,7 +212,7 @@
               },
               "selectors": {
                 "type": "object",
-                "description": "DOM selectors for this AI site. Leave empty to use defaults for known sites.",
+                "description": "%configuration.properties.webcodeGateway.aiSites.properties.selectors.description%",
                 "properties": {
                   "messageBlocks": {
                     "type": "string"
@@ -168,7 +235,7 @@
                   },
                   "virtualizedMessages": {
                     "type": "boolean",
-                    "description": "Enable conservative history-scroll protection for virtualized chat lists."
+                    "description": "%configuration.properties.webcodeGateway.aiSites.properties.selectors.properties.virtualizedMessages.description%"
                   }
                 }
               }
@@ -178,14 +245,14 @@
         "webcodeGateway.port": {
           "type": "number",
           "default": 34567,
-          "description": "The port the local gateway server will listen on."
+          "description": "%configuration.properties.webcodeGateway.port.description%"
         },
         "webcodeGateway.idleTimeoutMinutes": {
           "type": "integer",
           "default": 30,
           "minimum": 5,
           "maximum": 240,
-          "description": "Minutes without authenticated gateway activity before automatic shutdown. Health checks, rejected requests, and invalid bridge codes do not extend the timeout."
+          "description": "%configuration.properties.webcodeGateway.idleTimeoutMinutes.description%"
         },
         "webcodeGateway.browser": {
           "type": "string",
@@ -199,22 +266,22 @@
             "isolated-chrome",
             "isolated-edge"
           ],
-          "description": "Global default browser. Used if no site-specific browser is configured. Edge isolated mode is recommended because it launches a dedicated profile with the bundled bridge extension and anti-freeze flags, so no separate browser extension install is needed. Use regular or user-profile browser modes only after installing the browser extension manually."
+          "description": "%configuration.properties.webcodeGateway.browser.description%"
         },
         "webcodeGateway.isolatedChrome.executablePath": {
           "type": "string",
           "default": "",
-          "description": "Optional path to a Chrome for Testing or Chromium executable for isolated-chrome mode. Google Chrome 137+ no longer supports automatic unpacked extension loading."
+          "description": "%configuration.properties.webcodeGateway.isolatedChrome.executablePath.description%"
         },
         "webcodeGateway.isolatedBrowser.profileRoot": {
           "type": "string",
           "default": "",
-          "description": "Optional absolute directory, or a path starting with ~, where isolated browser profiles are stored. Leave empty to use the OS app data directory. webcode creates edge and chrome subdirectories."
+          "description": "%configuration.properties.webcodeGateway.isolatedBrowser.profileRoot.description%"
         },
         "webcodeGateway.commandShell.path": {
           "type": "string",
           "default": "",
-          "description": "Optional path to the POSIX shell used by execute_command and run_in_terminal. On Windows this should point to Git Bash bash.exe. Leave empty to auto-detect Git Bash on Windows or use the user/system POSIX shell on macOS and Linux."
+          "description": "%configuration.properties.webcodeGateway.commandShell.path.description%"
         },
         "webcodeGateway.command.allowedRoots": {
           "type": "array",
@@ -222,12 +289,12 @@
           "items": {
             "type": "string"
           },
-          "description": "Additional absolute directories trusted by command path risk checks. Paths outside trusted roots require per-command approval. Supports ~ and ${workspaceFolder}."
+          "description": "%configuration.properties.webcodeGateway.command.allowedRoots.description%"
         },
         "webcodeGateway.ripgrep.path": {
           "type": "string",
           "default": "",
-          "description": "Optional absolute path to ripgrep for search_files and search_code. Leave empty to use VS Code's bundled ripgrep or rg from PATH."
+          "description": "%configuration.properties.webcodeGateway.ripgrep.path.description%"
         },
         "webcodeGateway.skillDirectories": {
           "type": "array",
@@ -235,7 +302,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Additional workspace-relative directories to scan for skill folders that contain SKILL.md. These are merged with the built-in default skill directories."
+          "description": "%configuration.properties.webcodeGateway.skillDirectories.description%"
         },
         "webcodeGateway.servers": {
           "type": "object",
@@ -244,14 +311,14 @@
             "properties": {
               "command": {
                 "type": "string",
-                "description": "Command to execute"
+                "description": "%configuration.properties.webcodeGateway.servers.properties.command.description%"
               },
               "args": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Arguments"
+                "description": "%configuration.properties.webcodeGateway.servers.properties.args.description%"
               },
               "type": {
                 "type": "string",
@@ -260,36 +327,36 @@
                   "sse",
                   "http"
                 ],
-                "description": "Connection type",
+                "description": "%configuration.properties.webcodeGateway.servers.properties.type.description%",
                 "default": "stdio"
               },
               "url": {
                 "type": "string",
-                "description": "URL for SSE/HTTP"
+                "description": "%configuration.properties.webcodeGateway.servers.properties.url.description%"
               },
               "headers": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
                 },
-                "description": "HTTP Headers"
+                "description": "%configuration.properties.webcodeGateway.servers.properties.headers.description%"
               },
               "env": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "string"
                 },
-                "description": "Environment variables"
+                "description": "%configuration.properties.webcodeGateway.servers.properties.env.description%"
               },
               "disabled": {
                 "type": "boolean",
                 "default": false,
-                "description": "Disable this server. If true, the server will not be started."
+                "description": "%configuration.properties.webcodeGateway.servers.properties.disabled.description%"
               }
             }
           },
           "default": {},
-          "description": "Additional third-party MCP servers. Built-in filesystem and command capabilities are implemented locally by webcode."
+          "description": "%configuration.properties.webcodeGateway.servers.description%"
         }
       }
     }

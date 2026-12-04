@@ -89,6 +89,10 @@ const messages = {
         isolated_profiles_clean_legacy_done: 'Legacy isolated browser profiles deleted.',
         isolated_profiles_reset_in_use: 'Close isolated {browser} windows before deleting profiles: {path}',
         isolated_profiles_reset_failed: 'Failed to delete isolated browser profiles: {message}',
+        codex_subagents_terminated: 'webcode: All running Codex subagents were terminated.',
+        codex_cleanup_requires_workspace: 'webcode: Open a workspace before cleaning Codex worktrees.',
+        codex_cleanup_done: 'webcode: Removed {count} clean Codex worktree(s). Dirty worktrees were retained.',
+        codex_cleanup_failed: 'webcode: Codex worktree cleanup failed: {message}',
     },
     zh: {
         output_channel_name: 'MCP Gateway',
@@ -173,6 +177,10 @@ const messages = {
         isolated_profiles_clean_legacy_done: '旧版独立浏览器 profile 已删除。',
         isolated_profiles_reset_in_use: '删除 profile 前请先关闭独立 {browser} 窗口：{path}',
         isolated_profiles_reset_failed: '删除独立浏览器 profile 失败：{message}',
+        codex_subagents_terminated: 'webcode：已终止所有正在运行的 Codex 子 Agent。',
+        codex_cleanup_requires_workspace: 'webcode：请先打开工作区，再清理 Codex worktree。',
+        codex_cleanup_done: 'webcode：已清理 {count} 个无改动的 Codex worktree；有改动的 worktree 已保留。',
+        codex_cleanup_failed: 'webcode：清理 Codex worktree 失败：{message}',
     }
 } as const;
 

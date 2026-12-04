@@ -44,6 +44,20 @@ suite('Gateway command approval routes', () => {
     assert.strictEqual(executionCount, 1);
   });
 
+  test('allows confirmation-required commands without a token in full-access sessions', async () => {
+    let executionCount = 0;
+    const tool = createRiskyTool(() => { executionCount += 1; });
+    const options = createHandlerOptions(tool, new CommandApprovalManager());
+    const response = await invokeHandler(createToolCallHandler(options), {
+      name: 'execute_command',
+      arguments: { command: 'git reset --hard' },
+      allow_all_permissions: true,
+      internal_call_id: 'call-full-access'
+    });
+    assert.strictEqual(response.statusCode, 200);
+    assert.strictEqual(executionCount, 1);
+  });
+
   test('does not issue challenges for blocked commands', async () => {
     let executionCount = 0;
     const tool = createRiskyTool(
@@ -88,7 +102,11 @@ function createRiskyTool(
       });
     },
     execute(_args, context) {
-      assert.strictEqual(context.approvedCommandFingerprint, 'fingerprint');
+      assert.strictEqual(context.internalCallId, context.allowAllPermissions ? 'call-full-access' : undefined);
+      assert.strictEqual(
+        context.approvedCommandFingerprint,
+        context.allowAllPermissions ? undefined : 'fingerprint'
+      );
       onExecute();
       return Promise.resolve({ content: [{ type: 'text', text: 'executed' }] });
     }
@@ -98,7 +116,7 @@ function createRiskyTool(
 function createHandlerOptions(tool: LocalTool, manager: CommandApprovalManager) {
   return {
     commandApprovalManager: manager,
-    createToolExecutionContext: () => ({}) as ToolExecutionContext,
+    createToolExecutionContext: (options?: Partial<ToolExecutionContext>) => ({ ...options }) as ToolExecutionContext,
     error: () => undefined,
     getToolDefinition: (name: string) => name === 'execute_command' ? tool.definition : null,
     getWorkspaceRoot: () => 'C:\\workspace',

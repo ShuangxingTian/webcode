@@ -54,7 +54,7 @@ Field responsibilities:
 
 - `capture`
   - Optional network-response capture for tool calls that are absent from or collapsed in the DOM.
-  - `/v1/init` syncs the declaration, but it can only select transports, strategies, and adapters
+  - `/v1/init` syncs the declaration, but it can only select transports and adapters
     bundled with the extension. It cannot download or execute parser code.
   - Selectors remain necessary for delivering tool results and submitting the follow-up message.
 
@@ -236,7 +236,6 @@ This path requires Chromium 111 or later for the static `MAIN`-world content scr
 {
   "capture": {
     "enabled": true,
-    "strategy": "network-preferred",
     "transport": "fetch-sse",
     "method": "POST",
     "url": "https://chatgpt.com/backend-api/f/conversation",

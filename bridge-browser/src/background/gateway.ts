@@ -4,7 +4,9 @@ import {
   type ApproveToolMessageRequest,
   type ExecuteToolMessageRequest,
   isRecord,
+  type ListCodexApprovalsMessageRequest,
   type PreflightToolMessageRequest,
+  type ResolveCodexApprovalMessageRequest,
   type ToolExecutionTransportPayload,
 } from '../types';
 import { formatGatewayToolResultData, parseGatewayToolResult } from '../modules/tool_result';
@@ -56,6 +58,7 @@ export async function executeTool(
         arguments: payload.arguments ?? {},
         internal_call_id: payload.internal_call_id,
         approval_token: request.approvalToken,
+        allow_all_permissions: session.autoApproveTools === true,
       }),
     });
     await recordGatewayActivity(tabId);
@@ -75,6 +78,100 @@ export async function executeTool(
     await expireGatewaySession(tabId, "gateway_unavailable");
     return { success: false, error: `Connection Failed: ${getErrorMessage(err)}` };
   }
+}
+
+export type CodexApprovalItem = {
+  id: string;
+  runId: string;
+  parentCallId?: string;
+  method: string;
+  detail: string;
+};
+
+export type ListCodexApprovalsResponse =
+  | { success: true; approvals: CodexApprovalItem[] }
+  | { success: false; error: string };
+
+export async function listCodexApprovals(
+  _request: ListCodexApprovalsMessageRequest,
+  tabId: number | null | undefined,
+  senderUrl?: string
+): Promise<ListCodexApprovalsResponse> {
+  const connection = await getGatewayConnection(tabId, senderUrl);
+  if (!connection.success) {return connection;}
+
+  try {
+    const response = await fetch(`${connection.endpoint}/v1/codex/approvals`, {
+      method: "GET",
+      headers: gatewayHeaders(connection.token),
+    });
+    await recordGatewayActivity(connection.tabId);
+    if (response.status === 403) {
+      await expireGatewaySession(connection.tabId, "invalid_token");
+      return { success: false, error: "Session Expired/Invalid Token." };
+    }
+    if (!response.ok) {
+      return { success: false, error: await readGatewayError(response) };
+    }
+
+    const result: unknown = await response.json();
+    if (!isRecord(result) || !Array.isArray(result.approvals)) {
+      return { success: false, error: "Invalid codex approvals response." };
+    }
+    const approvals = result.approvals
+      .map(parseCodexApprovalItem)
+      .filter((item): item is CodexApprovalItem => item !== null);
+    return { success: true, approvals };
+  } catch (error: unknown) {
+    await expireGatewaySession(connection.tabId, "gateway_unavailable");
+    return { success: false, error: `Connection Failed: ${getErrorMessage(error)}` };
+  }
+}
+
+export async function resolveCodexApproval(
+  request: ResolveCodexApprovalMessageRequest,
+  tabId: number | null | undefined,
+  senderUrl?: string
+): Promise<{ success: boolean; error?: string }> {
+  const connection = await getGatewayConnection(tabId, senderUrl);
+  if (!connection.success) {return connection;}
+  if (!request.id) {return { success: false, error: "Missing codex approval id." };}
+
+  try {
+    const response = await fetch(`${connection.endpoint}/v1/codex/approvals/decision`, {
+      method: "POST",
+      headers: gatewayHeaders(connection.token),
+      body: JSON.stringify({ id: request.id, approved: request.approved === true }),
+    });
+    await recordGatewayActivity(connection.tabId);
+    if (response.status === 403) {
+      await expireGatewaySession(connection.tabId, "invalid_token");
+      return { success: false, error: "Session Expired/Invalid Token." };
+    }
+    if (!response.ok) {
+      return { success: false, error: await readGatewayError(response) };
+    }
+    return { success: true };
+  } catch (error: unknown) {
+    await expireGatewaySession(connection.tabId, "gateway_unavailable");
+    return { success: false, error: `Connection Failed: ${getErrorMessage(error)}` };
+  }
+}
+
+function parseCodexApprovalItem(value: unknown): CodexApprovalItem | null {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.runId !== "string") {
+    return null;
+  }
+  if (typeof value.method !== "string" || typeof value.detail !== "string") {
+    return null;
+  }
+  return {
+    id: value.id,
+    runId: value.runId,
+    parentCallId: typeof value.parentCallId === "string" ? value.parentCallId : undefined,
+    method: value.method,
+    detail: value.detail,
+  };
 }
 
 export async function preflightTool(

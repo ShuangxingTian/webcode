@@ -12,6 +12,7 @@ import { searchCodeTool } from './searchCodeTool';
 import { searchFilesTool } from './searchFilesTool';
 import { terminalSessionTool } from './terminalSessionTool';
 import { writeFileTool } from './writeFileTool';
+import { codexSubagentBatchTool, codexSubagentTool } from './codex-subagent';
 
 const LOCAL_TOOLS: LocalTool[] = [
     listToolsTool,
@@ -26,7 +27,9 @@ const LOCAL_TOOLS: LocalTool[] = [
     executeCommandTool,
     runInTerminalTool,
     terminalSessionTool,
-    listSkillsTool
+    listSkillsTool,
+    codexSubagentTool,
+    codexSubagentBatchTool
 ];
 
 export function createLocalToolMap(): Map<string, LocalTool> {

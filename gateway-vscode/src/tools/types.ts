@@ -30,6 +30,8 @@ export type ToolExecutionContext = {
     commandShellPath?: string;
     commandAllowedRoots?: string[];
     approvedCommandFingerprint?: string;
+    internalCallId?: string;
+    allowAllPermissions?: boolean;
     listTools: () => unknown;
     getToolDefinition: (name: string) => ToolDefinition | null;
 };

@@ -13,9 +13,11 @@ const EXTENSION_ID = 'three-water666.gateway-vscode';
 const EXPECTED_COMMANDS = [
     'gateway-vscode.restart',
     'webcode-gateway.cleanLegacyIsolatedBrowserProfiles',
+    'webcode-gateway.cleanupCodexWorktrees',
     'webcode-gateway.connect',
     'webcode-gateway.copyContext',
-    'webcode-gateway.resetIsolatedBrowserProfiles'
+    'webcode-gateway.resetIsolatedBrowserProfiles',
+    'webcode-gateway.terminateAllCodexSubagents'
 ] as const;
 
 suite('Extension Host smoke test', () => {

@@ -42,11 +42,9 @@ interface AutoInitPromptReplacement {
 
 type AutoInitPromptCandidate = Omit<AutoInitPromptContext, "initPrompt">;
 
-const AUTO_INIT_CHECK_DELAYS_MS = [0, 50, 150, 350];
+const AUTO_INIT_CHECK_DEBOUNCE_MS = 80;
 const AUTO_INIT_EVENT_TYPES = [
-  "beforeinput",
   "input",
-  "keyup",
   "paste",
   "compositionend",
   "change",
@@ -59,6 +57,7 @@ export class AutoInitPromptController {
   private modalOpen = false;
   private lastPromptedText = "";
   private lastObservedUrl = location.href;
+  private checkTimer: ReturnType<typeof setTimeout> | null = null;
 
   public constructor(private readonly options: AutoInitPromptControllerOptions) {}
 
@@ -74,12 +73,14 @@ export class AutoInitPromptController {
   }
 
   public scheduleCheck(): void {
-    for (const delay of AUTO_INIT_CHECK_DELAYS_MS) {
-      setTimeout(() => {
-        this.refreshPromptDedupState();
-        void this.maybePromptAutoInit();
-      }, delay);
+    if (this.checkTimer !== null) {
+      clearTimeout(this.checkTimer);
     }
+    this.checkTimer = setTimeout(() => {
+      this.checkTimer = null;
+      this.refreshPromptDedupState();
+      void this.maybePromptAutoInit();
+    }, AUTO_INIT_CHECK_DEBOUNCE_MS);
   }
 
   public async appendManualInitPrompt(): Promise<AutoInitPromptResult> {

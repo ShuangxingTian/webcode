@@ -156,7 +156,6 @@ Gateway `/v1/init` 返回的数据形如：
       "name": "ChatGPT",
       "capture": {
         "enabled": true,
-        "strategy": "network-preferred",
         "transport": "fetch-sse",
         "method": "POST",
         "url": "https://chatgpt.com/backend-api/f/conversation",
