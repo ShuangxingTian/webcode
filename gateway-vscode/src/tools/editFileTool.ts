@@ -21,8 +21,6 @@ type PatchLine = {
 
 type PatchHunk = {
     oldStart: number;
-    oldCount: number;
-    newCount: number;
     lines: PatchLine[];
 };
 
@@ -166,19 +164,15 @@ function applyUnifiedPatch(originalContent: string, patch: string): string {
     let offset = 0;
 
     for (const hunk of hunks) {
+        if (hunk.lines.length === 0) {
+            throw new Error(`Patch hunk at original line ${hunk.oldStart} has no lines.`);
+        }
         const oldLines = hunk.lines
             .filter((line) => line.type !== 'add')
             .map((line) => line.text);
         const newLines = hunk.lines
             .filter((line) => line.type !== 'remove')
             .map((line) => line.text);
-
-        if (oldLines.length !== hunk.oldCount) {
-            throw new Error(`Patch hunk old line count mismatch at original line ${hunk.oldStart}.`);
-        }
-        if (newLines.length !== hunk.newCount) {
-            throw new Error(`Patch hunk new line count mismatch at original line ${hunk.oldStart}.`);
-        }
 
         const preferredIndex = oldLines.length === 0
             ? Math.max(0, hunk.oldStart + offset)
@@ -222,9 +216,17 @@ function parseHunkAt(lines: string[], index: number): ParsedHunk | null {
 
     const hunk = createPatchHunk(headerMatch);
     let nextIndex = index + 1;
+    const rawLines: string[] = [];
     while (nextIndex < lines.length && !HUNK_HEADER_PATTERN.test(lines[nextIndex])) {
-        appendPatchHunkLine(hunk, lines[nextIndex]);
+        rawLines.push(lines[nextIndex]);
         nextIndex++;
+    }
+
+    while (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') {
+        rawLines.pop();
+    }
+    for (const rawLine of rawLines) {
+        appendPatchHunkLine(hunk, rawLine);
     }
 
     return { hunk, nextIndex };
@@ -233,8 +235,6 @@ function parseHunkAt(lines: string[], index: number): ParsedHunk | null {
 function createPatchHunk(headerMatch: RegExpMatchArray): PatchHunk {
     return {
         oldStart: Number(headerMatch[1]),
-        oldCount: headerMatch[2] === undefined ? 1 : Number(headerMatch[2]),
-        newCount: headerMatch[4] === undefined ? 1 : Number(headerMatch[4]),
         lines: []
     };
 }
@@ -251,7 +251,8 @@ function appendPatchHunkLine(hunk: PatchHunk, line: string): void {
     }
 
     if (line === '') {
-        throw new Error(`Invalid empty line inside patch hunk at original line ${hunk.oldStart}. Empty context lines must start with a space.`);
+        hunk.lines.push({ type: 'context', text: '' });
+        return;
     }
     if (!isPatchMetadataLine(line)) {
         throw new Error(`Invalid patch hunk line at original line ${hunk.oldStart}: ${line}`);

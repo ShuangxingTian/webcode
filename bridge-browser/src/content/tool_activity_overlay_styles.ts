@@ -95,7 +95,7 @@ export const TOOL_ACTIVITY_STYLE_TEXT = `
   .icon-button:disabled, .history-clear-button:disabled { opacity: .35; cursor: default; }
   .list { min-height: 0; max-height: min(440px, 52vh); flex: 1 1 auto; display: flex; flex-direction: column;
     gap: 8px; overflow-y: auto; padding: 10px; border-top: 1px solid #2b303a; }
-  .row { display: flex; gap: 10px; padding: 10px 12px; background: var(--card-bg);
+  .row { flex: 0 0 auto; display: flex; gap: 10px; padding: 10px 12px; background: var(--card-bg);
     border: 1px solid var(--card-border); border-radius: var(--card-radius);
     transition: border-color 160ms ease, background 160ms ease; }
   .row:hover { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .13); }
@@ -141,7 +141,7 @@ export const TOOL_ACTIVITY_STYLE_TEXT = `
   .work-status-hint { min-height: 16px; margin-top: 3px; color: #aeb5c2; font-size: 11px; }
   .history-list { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 10px; }
   .history-empty { padding: 18px 8px; color: #858d9a; text-align: center; }
-  .history-turn { overflow: hidden; border: 1px solid #2f353f; border-radius: 10px; background: rgba(255, 255, 255, .025); }
+  .history-turn { flex: 0 0 auto; overflow: hidden; border: 1px solid #2f353f; border-radius: 10px; background: rgba(255, 255, 255, .025); }
   .history-turn + .history-turn { margin-top: 0; }
   .history-turn-header { min-height: 42px; display: flex; align-items: center; gap: 9px; padding: 7px 10px;
     background: rgba(255, 255, 255, .03); }

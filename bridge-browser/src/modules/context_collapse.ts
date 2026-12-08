@@ -42,11 +42,7 @@ const CARD_MAP = new WeakMap<HTMLElement, HTMLElement>();
 const RAW_TEXT_MAP = new WeakMap<HTMLElement, string>();
 const CONTEXT_UI_STATE = new Map<string, ContextUiState>();
 
-function makeEl<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string
-): HTMLElementTagNameMap[K] {
+function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) {node.textContent = text;}
@@ -96,49 +92,72 @@ function formatResultPayload(parsed: Record<string, unknown>): string {
     if (typeof inner.stderr === "string" && inner.stderr.trim()) {parts.push(`stderr: ${inner.stderr.trim()}`);}
     if (parts.length > 0) {return parts.join("\n").slice(0, 1400);}
   } catch {
-    // Plain text output
+    // Plain text output.
   }
   return raw.slice(0, 1400);
 }
 
-function extractFallbackResultItems(text: string): ParsedResultItem[] {
+/**
+ * Balanced-brace JSON scanner that extracts top-level `{ "mcp_action": "result", ... }` objects
+ * accurately even when tool output contains nested markdown fences or arbitrary braces.
+ */
+export function parseToolResultItems(text: string): ParsedResultItem[] {
   const items: ParsedResultItem[] = [];
-  const regex = /"mcp_action"\s*:\s*"result"[\s\S]{0,240}?"name"\s*:\s*"([^"]+)"[\s\S]{0,120}?"status"\s*:\s*"([^"]+)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    items.push({ name: match[1], isError: match[2] === "error", preview: "点击下方「查看原文」查看完整回填内容" });
+  let index = 0;
+  while (index < text.length) {
+    const start = text.indexOf("{", index);
+    if (start < 0) {break;}
+    const end = findBalancedObjectEnd(text, start);
+    if (end < 0) {index = start + 1; continue;}
+    const candidate = text.slice(start, end + 1);
+    if (candidate.includes("\"mcp_action\"") && candidate.includes("\"result\"")) {
+      try {
+        const parsed = JSON.parse(candidate) as Record<string, unknown>;
+        if (parsed.mcp_action === "result") {
+          items.push({
+            name: typeof parsed.name === "string" ? parsed.name : "tool_result",
+            isError: parsed.status === "error",
+            preview: formatResultPayload(parsed),
+          });
+          index = end + 1;
+          continue;
+        }
+      } catch {
+        // Ignore malformed fragment and keep scanning.
+      }
+    }
+    index = start + 1;
   }
   return items;
 }
 
-function parseResultItems(text: string): ParsedResultItem[] {
-  const items: ParsedResultItem[] = [];
-  const blockRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
-  let match: RegExpExecArray | null;
-  while ((match = blockRegex.exec(text)) !== null) {
-    const body = match[1].trim();
-    if (!body.includes("\"mcp_action\"")) {continue;}
-    try {
-      const parsed = JSON.parse(body) as Record<string, unknown>;
-      if (parsed.mcp_action !== "result") {continue;}
-      items.push({
-        name: typeof parsed.name === "string" ? parsed.name : "tool_result",
-        isError: parsed.status === "error",
-        preview: formatResultPayload(parsed),
-      });
-    } catch {
-      // Ignore malformed block
+function findBalancedObjectEnd(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {escaped = false; continue;}
+      if (ch === "\\") {escaped = true; continue;}
+      if (ch === '"') {inString = false;}
+      continue;
+    }
+    if (ch === '"') {inString = true; continue;}
+    if (ch === "{") {depth += 1; continue;}
+    if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {return i;}
     }
   }
-  return items.length > 0 ? items : extractFallbackResultItems(text);
+  return -1;
 }
 
-function buildResultContext(text: string, chars: string, matchCount: number): DetectedContext {
-  const items = parseResultItems(text);
-  const count = Math.max(matchCount, items.length);
+function buildResultContext(text: string, chars: string, items: ParsedResultItem[]): DetectedContext {
+  const count = items.length;
   const errorCount = items.filter((item) => item.isError).length;
   const singleName = count === 1 && items[0] ? items[0].name : "tool_result";
-  const namesSummary = items.length > 0 ? items.map((item) => item.name).join(", ") : "工具执行结果";
+  const namesSummary = items.map((item) => item.name).join(", ");
   return {
     kind: "result",
     name: singleName,
@@ -166,9 +185,10 @@ function classifyContextMessage(text: string): DetectedContext | null {
       stateKey: buildStateKey("init", text),
     };
   }
-  const resultMatches = text.match(/"mcp_action"\s*:\s*"result"/g);
-  if (!resultMatches || resultMatches.length === 0) {return null;}
-  return buildResultContext(text, chars, resultMatches.length);
+  if (!text.includes("\"mcp_action\"") || !text.includes("\"result\"")) {return null;}
+  const items = parseToolResultItems(text);
+  if (items.length === 0) {return null;}
+  return buildResultContext(text, chars, items);
 }
 
 function saveContextState(card: HTMLElement): void {

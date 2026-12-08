@@ -22,34 +22,33 @@ export async function buildWebcodeInitPrompt(options: WebcodeInitPromptOptions =
 
   Logger.log(`Initializing ${BRANDING.productName} with prompt, project rules, project context, tool list, and skill list`, "action");
 
-  try {
-    const projectRules = (await executeInitToolCall("get_project_rules")).trim();
-    if (projectRules) {
-      finalPrompt += `\n\n${projectRules}`;
-    }
-  } catch (error) {
-    Logger.log(`Project rules fetch failed: ${getErrorMessage(error)}`, "error");
+  const [rulesOutcome, contextOutcome, toolsOutcome, skillsOutcome] = await Promise.allSettled([
+    executeInitToolCall("get_project_rules"),
+    executeInitToolCall("get_project_context"),
+    executeInitToolCall("list_tools"),
+    executeInitToolCall("list_skills"),
+  ]);
+
+  if (rulesOutcome.status === "fulfilled") {
+    const projectRules = rulesOutcome.value.trim();
+    if (projectRules) {finalPrompt += `\n\n${projectRules}`;}
+  } else {
+    Logger.log(`Project rules fetch failed: ${getErrorMessage(rulesOutcome.reason)}`, "error");
   }
 
-  try {
-    const projectContext = (await executeInitToolCall("get_project_context")).trim();
-    if (projectContext) {
-      finalPrompt += `\n\n${projectContext}`;
-    }
-  } catch (error) {
-    Logger.log(`Project context fetch failed: ${getErrorMessage(error)}`, "error");
+  if (contextOutcome.status === "fulfilled") {
+    const projectContext = contextOutcome.value.trim();
+    if (projectContext) {finalPrompt += `\n\n${projectContext}`;}
+  } else {
+    Logger.log(`Project context fetch failed: ${getErrorMessage(contextOutcome.reason)}`, "error");
   }
 
-  try {
-    const [toolsResult, skillsResult] = await Promise.all([
-      executeInitToolCall("list_tools"),
-      executeInitToolCall("list_skills"),
-    ]);
-
-    finalPrompt += `\n\n# ${BRANDING.productName} Available Tools\n\`\`\`json\n${escapeInlineNewlines(toolsResult)}\n\`\`\``;
-    finalPrompt += `\n\n# ${BRANDING.productName} Available Skills\n\`\`\`json\n${escapeInlineNewlines(skillsResult)}\n\`\`\``;
-  } catch (error) {
-    Logger.log(`Initialization data fetch failed: ${getErrorMessage(error)}`, "error");
+  if (toolsOutcome.status === "fulfilled" && skillsOutcome.status === "fulfilled") {
+    finalPrompt += `\n\n# ${BRANDING.productName} Available Tools\n\`\`\`json\n${escapeInlineNewlines(toolsOutcome.value)}\n\`\`\``;
+    finalPrompt += `\n\n# ${BRANDING.productName} Available Skills\n\`\`\`json\n${escapeInlineNewlines(skillsOutcome.value)}\n\`\`\``;
+  } else {
+    const failure: unknown = toolsOutcome.status === "rejected" ? toolsOutcome.reason : (skillsOutcome as PromiseRejectedResult).reason;
+    Logger.log(`Initialization data fetch failed: ${getErrorMessage(failure)}`, "error");
     finalPrompt += `\n\n# Initialization Note\nFailed to fetch the tool or skill list. Re-run \`${PROTOCOL.initToolName}\` if needed.`;
   }
 

@@ -221,6 +221,47 @@ suite('CodexWorktreeManager', function () {
         }
     });
 
+    test('non-git workspace-write runs disjoint subdirs and writeScopes in parallel', async () => {
+        const plain = await makePlainDir();
+        const base = await makeTempDir('codex-wt-base-');
+        try {
+            await fs.mkdir(path.join(plain, 'mod-a'), { recursive: true });
+            await fs.mkdir(path.join(plain, 'mod-b'), { recursive: true });
+            const leaseA = await manager.prepare(prepareOptions(plain, base, { runId: 'par-a', subdir: 'mod-a' }));
+            const leaseB = await manager.prepare(prepareOptions(plain, base, { runId: 'par-b', subdir: 'mod-b' }));
+            assert.strictEqual(leaseA.cwd, path.resolve(plain, 'mod-a'));
+            assert.strictEqual(leaseB.cwd, path.resolve(plain, 'mod-b'));
+            await Promise.all([leaseA.finish(), leaseB.finish()]);
+            const scopeA = await manager.prepare({ ...prepareOptions(plain, base, { runId: 'sc-a' }), writeScopes: ['src/a.ts'] });
+            const scopeB = await manager.prepare({ ...prepareOptions(plain, base, { runId: 'sc-b' }), writeScopes: ['src/b.ts'] });
+            await Promise.all([scopeA.finish(), scopeB.finish()]);
+        } finally {
+            await cleanupDir(plain);
+            await cleanupDir(base);
+        }
+    });
+
+    test('non-git workspace-write serializes overlapping parent/child writeScopes', async () => {
+        const plain = await makePlainDir();
+        const base = await makeTempDir('codex-wt-base-');
+        try {
+            const parentLease = await manager.prepare({ ...prepareOptions(plain, base, { runId: 'ov-p' }), writeScopes: ['src'] });
+            let childResolved = false;
+            const childPromise = manager
+                .prepare({ ...prepareOptions(plain, base, { runId: 'ov-c' }), writeScopes: ['src/nested/file.ts'] })
+                .then(lease => { childResolved = true; return lease; });
+            await new Promise(resolve => setTimeout(resolve, 40));
+            assert.strictEqual(childResolved, false, 'overlapping child scope must wait for parent lease');
+            await parentLease.finish();
+            const childLease = await childPromise;
+            assert.strictEqual(childResolved, true);
+            await childLease.finish();
+        } finally {
+            await cleanupDir(plain);
+            await cleanupDir(base);
+        }
+    });
+
     test('cleanup only removes clean codex-subagent worktrees', async () => {
         const repo = await makeGitRepo();
         const base = await makeTempDir('codex-wt-base-');

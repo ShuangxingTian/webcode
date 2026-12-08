@@ -1,5 +1,6 @@
 import { type SiteSelectors } from "./config";
 import { isElementVisible } from "./dom_helpers";
+import { INLINE_CARD_ATTR } from "./visual_status_styles";
 
 export interface LatestResponseCodeBlocks {
   messageIndex: number;
@@ -89,7 +90,8 @@ export function getLatestResponseCodeBlocks(
 
   const messageIndex = messages.length - 1;
   const lastMessage = messages[messageIndex];
-  const codeElements = Array.from(lastMessage.querySelectorAll(domSelectors.codeBlocks));
+  const codeElements = Array.from(lastMessage.querySelectorAll(domSelectors.codeBlocks))
+    .filter((el) => !el.closest(`[${INLINE_CARD_ATTR}="true"]`));
 
   return {
     messageIndex,
@@ -112,7 +114,7 @@ export function isLikelyViewingVirtualizedHistory(domSelectors: SiteSelectors): 
     metrics.distanceToBottom > HISTORY_SCROLL_MIN_DISTANCE_TO_BOTTOM_PX;
 }
 
-function getPrimaryScrollElement(domSelectors: SiteSelectors): HTMLElement | null {
+export function getPrimaryScrollElement(domSelectors: SiteSelectors): HTMLElement | null {
   const candidates = collectScrollCandidates(domSelectors);
   let best: HTMLElement | null = null;
   let bestScore = -1;
@@ -135,7 +137,7 @@ function getPrimaryScrollElement(domSelectors: SiteSelectors): HTMLElement | nul
 function collectScrollCandidates(domSelectors: SiteSelectors): Set<HTMLElement> {
   const candidates = new Set<HTMLElement>();
   const scrollingElement = document.scrollingElement;
-  if (scrollingElement instanceof HTMLElement) {
+  if (typeof HTMLElement !== "undefined" && scrollingElement instanceof HTMLElement) {
     candidates.add(scrollingElement);
   }
 

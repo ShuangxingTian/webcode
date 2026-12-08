@@ -44,6 +44,64 @@ suite('Edit File Tool', () => {
         });
     });
 
+    test('recounts inaccurate hunk header line counts when context matches uniquely', async () => {
+        await withTempWorkspace(async workspaceRoot => {
+            const relativePath = 'sample.txt';
+            const targetPath = path.join(workspaceRoot, relativePath);
+            await fs.writeFile(targetPath, 'alpha\nbeta\ngamma\ndelta\n', 'utf8');
+
+            await editFileTool.execute(
+                {
+                    path: relativePath,
+                    patch: '@@ -2,99 +2,99 @@\n beta\n-gamma\n+gamma-updated\n+gamma-extra\n delta\n'
+                },
+                { workspaceRoot } as ToolExecutionContext
+            );
+
+            assert.strictEqual(await fs.readFile(targetPath, 'utf8'), 'alpha\nbeta\ngamma-updated\ngamma-extra\ndelta\n');
+        });
+    });
+
+    test('accepts bare empty context lines and trailing newline in unified patch', async () => {
+        await withTempWorkspace(async workspaceRoot => {
+            const relativePath = 'sample.txt';
+            const targetPath = path.join(workspaceRoot, relativePath);
+            await fs.writeFile(targetPath, 'first\n\nsecond\n', 'utf8');
+
+            await editFileTool.execute(
+                {
+                    path: relativePath,
+                    patch: '@@ -1,3 +1,3 @@\n first\n\n-second\n+second-updated\n'
+                },
+                { workspaceRoot } as ToolExecutionContext
+            );
+
+            assert.strictEqual(await fs.readFile(targetPath, 'utf8'), 'first\n\nsecond-updated\n');
+        });
+    });
+
+    test('still rejects ambiguous hunks when context matches multiple locations', async () => {
+        await withTempWorkspace(async workspaceRoot => {
+            const relativePath = 'sample.txt';
+            const targetPath = path.join(workspaceRoot, relativePath);
+            const original = 'header\ntarget\nfooter\nmiddle\ntarget\nfooter\n';
+            await fs.writeFile(targetPath, original, 'utf8');
+
+            await assert.rejects(
+                editFileTool.execute(
+                    {
+                        path: relativePath,
+                        patch: '@@ -99,99 +99,99 @@\n-target\n+changed\n footer\n'
+                    },
+                    { workspaceRoot } as ToolExecutionContext
+                ),
+                /ambiguous/
+            );
+
+            assert.strictEqual(await fs.readFile(targetPath, 'utf8'), original);
+        });
+    });
+
     test('truncates very large generated diffs', () => {
         const originalContent = 'start\n' + 'a'.repeat(30000) + '\nend\n';
         const newContent = 'start\n' + 'b'.repeat(30000) + '\nend\n';

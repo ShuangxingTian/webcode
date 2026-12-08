@@ -76,6 +76,13 @@ async function main(): Promise<void> {
     assert(first.requestKey !== second.requestKey, "separate conversations reused an internal call key");
   });
 
+  await runTest("keeps a DOM call stable when messageIndex shifts on the same code element", () => {
+    const codeEl = fakeCodeElement();
+    const first = tracker.ensurePayloadRequestIdentity(parseCall(), codeEl, domLocation("conversation-1", 13), 0);
+    const shifted = tracker.ensurePayloadRequestIdentity(parseCall(), codeEl, domLocation("conversation-1", 14), 0);
+    assertEqual(shifted.requestKey, first.requestKey, "messageIndex shift regenerated the call key on the same element");
+  });
+
   await runTest("scopes network calls to their conversation turn", () => {
     const first = tracker.ensureNetworkPayloadRequestIdentity(parseCall(), "conversation-1:message-1", 0);
     const repeated = tracker.ensureNetworkPayloadRequestIdentity(parseCall(), "conversation-1:message-1", 0);

@@ -22,6 +22,9 @@ async function main(): Promise<void> {
   await runTest("replaces a streaming code-block identity in the persistent turn", testReplacesStreamingIdentity);
   await runTest("releases active-message trust after delivery is finalized", testFinalizationReleasesTrust);
   await runTest("keeps consecutive non-virtualized messages isolated", testNonVirtualizedMessagesStayIsolated);
+  await runTest("keeps the same message element bound when messageIndex shifts", testSameElementSurvivesIndexShift);
+  await runTest("yields a background codex turn to a newer message and flushes it once finished", testYieldsBackgroundCodexTurn);
+  await runTest("assigns distinct stable turnIds to consecutive messages sharing the same virtualized DOM index", testDistinctTurnIdsOnConstantDomIndex);
 }
 
 async function createHarness(): Promise<Harness> {
@@ -170,18 +173,89 @@ async function testNonVirtualizedMessagesStayIsolated(): Promise<void> {
     !controller.observeMessage(secondMessage, secondLocation, false),
     "a new message replaced an unflushed turn"
   );
+  assert(controller.hasPendingTurn(), "deferred message did not record a pending DOM turn");
 
   completeTool(registry, "first-turn-call");
   registry.markFlushed(["first-turn-call"]);
   controller.finalizeRequests(["first-turn-call"]);
 
   assert(controller.observeMessage(secondMessage, secondLocation, false), "second Gemini message was not trusted");
+  assert(!controller.hasPendingTurn(), "observing the deferred message did not clear pending DOM turn");
   controller.recordRequest(0, "second-turn-call");
   assertDeepEqual(
     controller.getUnflushedBatch().ids,
     ["second-turn-call"],
     "consecutive non-virtualized messages shared one batch"
   );
+}
+
+async function testSameElementSurvivesIndexShift(): Promise<void> {
+  const { controller } = await createHarness();
+  const messageElement = fakeElement();
+  assert(
+    controller.observeMessage(messageElement, { conversationKey: "conv-1", messageIndex: 5 }, false),
+    "initial message was not trusted"
+  );
+  controller.recordRequest(0, "call-a");
+  assert(
+    controller.observeMessage(messageElement, { conversationKey: "conv-1", messageIndex: 7 }, false),
+    "same message element lost active turn after messageIndex shift"
+  );
+  assertDeepEqual(controller.getUnflushedBatch().ids, ["call-a"], "index shift dropped active turn requests");
+}
+
+async function testYieldsBackgroundCodexTurn(): Promise<void> {
+  const [{ DomToolTurnController }, { ToolRequestRegistry }] = await Promise.all([
+    import("../src/content/dom_tool_turn"),
+    import("../src/content/tool_request_registry"),
+  ]);
+  const registry = new ToolRequestRegistry();
+  const controller = new DomToolTurnController(registry, (ids) => ids.includes("codex-bg"));
+  const firstMessage = fakeElement();
+  const loc1 = { conversationKey: "conv-bg", messageIndex: 0 };
+  assert(controller.observeMessage(firstMessage, loc1, false), "background turn was not trusted");
+  registry.markRunning("codex-bg");
+  controller.recordRequest(0, "codex-bg");
+
+  const secondMessage = fakeElement();
+  const loc2 = { conversationKey: "conv-bg", messageIndex: 1 };
+  assert(controller.observeMessage(secondMessage, loc2, false), "new message was blocked by background codex turn");
+  completeTool(registry, "fast-search");
+  controller.recordRequest(0, "fast-search");
+  assertDeepEqual(controller.getUnflushedBatch().ids, ["fast-search"], "fast turn did not flush while codex ran");
+  registry.markFlushed(["fast-search"]);
+  controller.finalizeRequests(["fast-search"]);
+
+  registry.markSettled("codex-bg");
+  registry.saveToolResult("codex-bg", "codex result", { toolName: "codex_subagent_batch" });
+  assert(controller.hasPendingTurn(), "completed background codex turn was not reported as pending");
+  const bgBatch = controller.getUnflushedBatch();
+  assert(bgBatch.isComplete, "completed background codex turn was not ready to flush");
+  assertDeepEqual(bgBatch.ids, ["codex-bg"], "background codex turn lost its request id");
+  registry.markFlushed(["codex-bg"]);
+  controller.finalizeRequests(["codex-bg"]);
+  assert(!controller.hasPendingTurn(), "finalized background codex turn stayed pending");
+}
+
+async function testDistinctTurnIdsOnConstantDomIndex(): Promise<void> {
+  const { controller, registry } = await createHarness();
+  const loc = { conversationKey: "[https://gemini.google.com/app/c1](https://gemini.google.com/app/c1)", messageIndex: 11 };
+  const firstMsg = fakeElement();
+  assert(controller.observeMessage(firstMsg, loc, false), "first message was not trusted");
+  const firstTurnId = controller.getStableMessageIndex(firstMsg, loc.messageIndex);
+  completeTool(registry, "call-1");
+  controller.recordRequest(0, "call-1");
+  registry.markFlushed(["call-1"]);
+  controller.finalizeRequests(["call-1"]);
+
+  // Rescanning the finalized first message must keep its original turnId.
+  assertEqual(controller.getStableMessageIndex(firstMsg, loc.messageIndex), firstTurnId, "finalized message lost its turnId");
+
+  // A brand-new message at the same virtualized DOM index (11) must get a new turnId.
+  const secondMsg = fakeElement();
+  assert(controller.observeMessage(secondMsg, loc, false), "second message at same DOM index was not trusted");
+  const secondTurnId = controller.getStableMessageIndex(secondMsg, loc.messageIndex);
+  assert(secondTurnId !== firstTurnId, "distinct messages at the same virtualized DOM index collided on turnId");
 }
 
 function observeMessage(

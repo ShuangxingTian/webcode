@@ -10,6 +10,7 @@ interface CodexWorktreePrepareOptions {
     sandbox: CodexSandbox;
     isolate: boolean;
     subdir?: string;
+    writeScopes?: string[];
     worktreeBaseDir: string;
     autoCleanupCleanWorktree: boolean;
 }
@@ -31,47 +32,79 @@ interface GitRunResult {
 }
 
 /**
- * Serializes workspace-write access for non-Git workspaces without worktree isolation.
- * The key is the absolute workspace root; each key has an exclusive queue so that only
- * one prepare/finish pair holds the write lock at a time. read-only requests bypass this
- * lock entirely and are shared.
+ * Path-scoped write lock for non-Git workspaces without worktree isolation.
+ * Tasks with disjoint write scopes (or disjoint subdirs) run in parallel; only tasks
+ * whose paths are equal or have an ancestor/descendant relationship serialize.
  */
-class WriteMutex {
-    private readonly tails = new Map<string, Promise<void>>();
-    private readonly active = new Map<string, () => void>();
+function normalizeScopePath(targetPath: string): string {
+    const resolved = path.resolve(targetPath);
+    const root = path.parse(resolved).root;
+    const trimmed = resolved.length > root.length ? resolved.replace(/[\\/]+$/, '') : resolved;
+    return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+}
 
-    async acquire(key: string): Promise<() => void> {
-        const previous = this.tails.get(key) ?? Promise.resolve();
-        let release!: () => void;
-        const gate = new Promise<void>(resolve => {
-            release = resolve;
+function pathsOverlap(left: string, right: string): boolean {
+    if (left === right) { return true; }
+    const leftPrefix = left.endsWith(path.sep) ? left : `${left}${path.sep}`;
+    const rightPrefix = right.endsWith(path.sep) ? right : `${right}${path.sep}`;
+    return right.startsWith(leftPrefix) || left.startsWith(rightPrefix);
+}
+
+function scopesOverlap(left: readonly string[], right: readonly string[]): boolean {
+    return left.some(a => right.some(b => pathsOverlap(a, b)));
+}
+
+interface ScopeWaiter {
+    scopes: string[];
+    grant: (release: () => void) => void;
+}
+
+class PathScopeMutex {
+    private readonly active = new Set<string[]>();
+    private readonly waiters: ScopeWaiter[] = [];
+
+    acquire(rawScopes: readonly string[]): Promise<() => void> {
+        const scopes = Array.from(new Set(rawScopes.map(normalizeScopePath)));
+        if (!this.hasConflict(scopes)) {
+            return Promise.resolve(this.registerActive(scopes));
+        }
+        return new Promise<() => void>(grant => {
+            this.waiters.push({ scopes, grant });
         });
-        const next = previous.then(() => gate);
-        this.tails.set(key, next);
-        await previous;
-        this.active.set(key, release);
+    }
+
+    private hasConflict(scopes: readonly string[]): boolean {
+        for (const held of this.active) {
+            if (scopesOverlap(held, scopes)) { return true; }
+        }
+        return false;
+    }
+
+    private registerActive(scopes: string[]): () => void {
+        this.active.add(scopes);
         let released = false;
         return () => {
             if (released) { return; }
             released = true;
-            if (this.active.get(key) === release) {
-                this.active.delete(key);
-            }
-            release();
-            // Drop the queue tail once this holder is the last one waiting so the map
-            // does not grow for workspaces that are no longer used.
-            if (this.tails.get(key) === next) {
-                void next.then(() => {
-                    if (this.tails.get(key) === next) {
-                        this.tails.delete(key);
-                    }
-                });
-            }
+            this.active.delete(scopes);
+            this.drainWaiters();
         };
+    }
+
+    private drainWaiters(): void {
+        for (let i = 0; i < this.waiters.length; ) {
+            const waiter = this.waiters[i];
+            if (this.hasConflict(waiter.scopes)) {
+                i += 1;
+                continue;
+            }
+            this.waiters.splice(i, 1);
+            waiter.grant(this.registerActive(waiter.scopes));
+        }
     }
 }
 
-const writeMutex = new WriteMutex();
+const writeMutex = new PathScopeMutex();
 
 async function pathExists(target: string): Promise<boolean> {
     try {
@@ -138,6 +171,16 @@ function resolveSubdir(root: string, subdir?: string): string {
         throw new Error(`subdir escapes the lease root: ${subdir}`);
     }
     return resolved;
+}
+
+function resolveLockScopes(workspaceRoot: string, subdirPath: string, writeScopes?: string[]): string[] {
+    if (writeScopes && writeScopes.length > 0) {
+        return writeScopes.map(scope => resolveSubdir(workspaceRoot, scope));
+    }
+    if (subdirPath !== workspaceRoot) {
+        return [subdirPath];
+    }
+    return [workspaceRoot];
 }
 
 function parseChangedFiles(statusOutput: string): string[] {
@@ -333,7 +376,8 @@ export class CodexWorktreeManager {
         writes: boolean
     ): Promise<CodexWorkspaceLease> {
         const subdirPath = resolveSubdir(workspaceRoot, options.subdir);
-        const releaseLock = writes ? await writeMutex.acquire(workspaceRoot) : undefined;
+        const lockScopes = writes ? resolveLockScopes(workspaceRoot, subdirPath, options.writeScopes) : [];
+        const releaseLock = writes ? await writeMutex.acquire(lockScopes) : undefined;
 
         const workspace: CodexWorkspaceResult = { mode: 'shared' };
         let finished = false;

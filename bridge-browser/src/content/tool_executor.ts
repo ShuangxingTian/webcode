@@ -3,7 +3,6 @@ import type { SiteSelectors } from "../modules/config";
 import * as UI from "../modules/ui";
 import { i18n, t } from "../modules/i18n";
 import { Logger } from "../modules/logger";
-import { normalizeToolResultData, type ToolResultData } from "../modules/tool_result";
 import type { ToolExecutionPayload } from "../types";
 import { buildWebcodeInitPrompt } from "./init_context";
 import {
@@ -15,9 +14,26 @@ import {
 } from "./approval_policy";
 import { grantCommandApproval, preflightCommand } from "./command_preflight";
 import type { ToolActivityStatus } from "./tool_activity";
+import {
+  ExecutionLane,
+  formatSuccessfulResult,
+  getErrorMessage,
+  normalizeToolResponse,
+  toError,
+} from "./tool_executor_support";
 import { type ToolRequestIdentity, type ToolRequestRegistry } from "./tool_request_registry";
 
 const CODEX_SUBAGENT_TOOL_NAMES = new Set(["codex_subagent", "codex_subagent_batch"]);
+const READ_ONLY_FAST_TOOL_NAMES = new Set([
+  "read_file",
+  "search_code",
+  "search_files",
+  "get_project_context",
+  "get_project_rules",
+  "list_tools",
+  "list_skills",
+  "read_skill",
+]);
 
 interface ToolExecutorOptions {
   getSelectors: () => SiteSelectors | null;
@@ -30,14 +46,9 @@ interface ToolExecutorOptions {
     status: ToolActivityStatus,
     message?: string
   ) => void;
+  onRequestSettled?: (requestKey: string) => void;
   requestRegistry: ToolRequestRegistry;
   scheduleMainLoop: (delayMs: number) => void;
-}
-
-interface ToolExecutionResponse {
-  success: boolean;
-  error?: string;
-  data?: unknown;
 }
 
 interface QueuedApprovalRequest {
@@ -54,13 +65,19 @@ interface ToolExecutionRequest {
 export class ToolExecutor {
   private readonly approvalQueue: QueuedApprovalRequest[] = [];
   private readonly pendingApprovals = new Map<string, Promise<boolean>>();
-  private readonly toolExecutionQueue: ToolExecutionRequest[] = [];
+  private readonly serialLane: ExecutionLane<ToolExecutionRequest>;
+  private readonly readOnlyLane: ExecutionLane<ToolExecutionRequest>;
+  private readonly codexLane: ExecutionLane<ToolExecutionRequest>;
   private isApprovalQueueRunning = false;
-  private isToolExecutionQueueRunning = false;
   /** 正在执行（含排队/审批/执行中）的 Codex 子代理工具调用的 requestKey。 */
   private readonly activeCodexRequestKeys = new Set<string>();
 
-  public constructor(private readonly options: ToolExecutorOptions) {}
+  public constructor(private readonly options: ToolExecutorOptions) {
+    const runRequest = (request: ToolExecutionRequest): Promise<void> => this.executeQueuedRequest(request);
+    this.serialLane = new ExecutionLane(runRequest);
+    this.readOnlyLane = new ExecutionLane(runRequest);
+    this.codexLane = new ExecutionLane(runRequest);
+  }
 
   public execute(payload: ToolExecutionPayload, identity: ToolRequestIdentity): void {
     const request: ToolExecutionRequest = {
@@ -71,10 +88,16 @@ export class ToolExecutor {
     // Normal capture flow assigns a stable identity in ToolCallTracker before execution.
     if (CODEX_SUBAGENT_TOOL_NAMES.has(payload.name)) {
       this.activeCodexRequestKeys.add(identity.requestKey);
+      this.options.onActivityStatusChange(identity, "queued");
+      this.codexLane.enqueue(request);
+      return;
     }
     this.options.onActivityStatusChange(identity, "queued");
-    this.toolExecutionQueue.push(request);
-    void this.processToolExecutionQueue();
+    if (READ_ONLY_FAST_TOOL_NAMES.has(payload.name)) {
+      this.readOnlyLane.enqueue(request);
+      return;
+    }
+    this.serialLane.enqueue(request);
   }
 
   /** 是否有正在执行（含排队/审批/执行中）的 Codex 子代理工具调用。 */
@@ -141,28 +164,13 @@ export class ToolExecutor {
     }
   }
 
-  private async processToolExecutionQueue(): Promise<void> {
-    if (this.isToolExecutionQueueRunning) {return;}
-
-    this.isToolExecutionQueueRunning = true;
+  private async executeQueuedRequest(request: ToolExecutionRequest): Promise<void> {
     try {
-      while (this.toolExecutionQueue.length > 0) {
-        const request = this.toolExecutionQueue.shift();
-        if (!request) {continue;}
-
-        try {
-          await this.runQueuedTool(request);
-        } catch (error) {
-          this.failQueuedTool(request, error);
-        } finally {
-          this.activeCodexRequestKeys.delete(request.identity.requestKey);
-        }
-      }
+      await this.runQueuedTool(request);
+    } catch (error) {
+      this.failQueuedTool(request, error);
     } finally {
-      this.isToolExecutionQueueRunning = false;
-      if (this.toolExecutionQueue.length > 0) {
-        void this.processToolExecutionQueue();
-      }
+      this.activeCodexRequestKeys.delete(request.identity.requestKey);
     }
   }
 
@@ -241,6 +249,11 @@ export class ToolExecutor {
     return !isPayloadApproved(payload, this.options.getApprovalState());
   }
 
+  private notifySettled(requestKey: string): void {
+    this.options.onRequestSettled?.(requestKey);
+    this.options.scheduleMainLoop(50);
+  }
+
   private failQueuedTool(request: ToolExecutionRequest, error: unknown): void {
     const message = getErrorMessage(error) || "Tool execution failed.";
     this.options.requestRegistry.markSettled(request.identity.requestKey);
@@ -251,16 +264,9 @@ export class ToolExecutor {
       message,
       { isError: true, toolName: request.payload.name }
     );
-    this.options.scheduleMainLoop(50);
+    this.notifySettled(request.identity.requestKey);
   }
 
-  /**
-   * 执行客户端侧的初始化虚拟工具，并在结果准备好后调度主循环回填。
-   *
-   * 初始化工具不会走远端普通工具的完整回调链，它会在这里聚合项目规则、工具列表和技能列表，
-   * 然后直接写入 request registry。由于 registry 状态变化本身不会触发页面 DOM 变化，必须在
-   * 状态写完后调用 scheduleMainLoop，让主循环发现该 requestKey 已完成并把初始化内容写回输入框。
-   */
   private async initializeWebcode(request: ToolExecutionRequest): Promise<void> {
     const finalPrompt = await buildWebcodeInitPrompt({
       siteId: this.options.getSiteId(),
@@ -269,17 +275,9 @@ export class ToolExecutor {
     this.options.requestRegistry.saveRawResult(request.identity.requestKey, finalPrompt);
     this.options.requestRegistry.markSettled(request.identity.requestKey);
     this.options.onActivityStatusChange(request.identity, "succeeded");
-    // 给当前调用栈一点时间收尾，再让主循环批处理回填，和普通工具完成路径保持一致。
-    this.options.scheduleMainLoop(50);
+    this.notifySettled(request.identity.requestKey);
   }
 
-  /**
-   * 发送真实工具调用到扩展后台，并在后台响应后调度主循环回填。
-   *
-   * 后台工具执行完成时，content script 只会收到这个回调；页面 DOM 不会因为 registry 更新
-   * 自动变化。这里先把 requestKey 标记为已结束，再把成功或失败结果写入 registry，
-   * 最后通过 scheduleMainLoop 通知主循环重新计算当前轮次是否已经全部完成。
-   */
   private performExecution(
     request: ToolExecutionRequest,
     approvalToken?: string
@@ -307,7 +305,7 @@ export class ToolExecutor {
                 errorMessage,
                 { isError: true, toolName: request.payload.name }
               );
-              this.options.scheduleMainLoop(50);
+              this.notifySettled(request.identity.requestKey);
               resolve();
               return;
             }
@@ -339,8 +337,7 @@ export class ToolExecutor {
               );
             }
 
-            // 工具完成不会触发 MutationObserver，需要主动安排一次扫描来推动批量回填。
-            this.options.scheduleMainLoop(50);
+            this.notifySettled(request.identity.requestKey);
             resolve();
           }
         );
@@ -369,7 +366,7 @@ export class ToolExecutor {
       message,
       { isError: true, toolName: request.payload.name }
     );
-    this.options.scheduleMainLoop(50);
+    this.notifySettled(request.identity.requestKey);
   }
 
   private requestToolApproval(
@@ -406,7 +403,7 @@ export class ToolExecutor {
             `User rejected execution. Reason: ${reason || "No reason provided."}`,
             { isError: true, toolName: request.payload.name }
           );
-          this.options.scheduleMainLoop(50);
+          this.notifySettled(request.identity.requestKey);
           resolve(false);
         },
         modalOptions
@@ -420,39 +417,4 @@ export class ToolExecutor {
 
     UI.focusInputArea(selectors);
   }
-}
-
-function formatSuccessfulResult(toolName: string, data: unknown): ToolResultData {
-  return normalizeToolResultData(data, getToolResultFallback(toolName));
-}
-
-function getToolResultFallback(_toolName: string): string {
-  return "";
-}
-
-function normalizeToolResponse(response: unknown): ToolExecutionResponse {
-  if (!isRecord(response)) {
-    return {
-      success: false,
-      error: "Tool execution failed.",
-    };
-  }
-
-  return {
-    success: response.success === true,
-    error: typeof response.error === "string" ? response.error : undefined,
-    data: response.data,
-  };
-}
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

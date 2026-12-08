@@ -1,8 +1,4 @@
-import type { SiteSelectors } from "../modules/config";
 import { getThemeMode, toggleThemeMode } from "../modules/theme";
-import * as UI from "../modules/ui";
-import { INLINE_CARD_ATTR } from "../modules/visual_status_styles";
-import type { ToolExecutionPayload } from "../types";
 import type { AutoInitPromptController } from "./auto_init_prompt";
 
 export interface WorkPanelQuickActions {
@@ -12,78 +8,10 @@ export interface WorkPanelQuickActions {
 
 interface QuickActionWiringOptions {
   autoInitPrompt: AutoInitPromptController;
-  getSelectors?: () => SiteSelectors | null;
   onAutoApproveSynced: (enabled: boolean) => void;
 }
 
-let fastObserverStarted = false;
-
-function looksLikeStreamingToolCall(text: string): boolean {
-  if (!text.startsWith("{")) {return false;}
-  return text.includes("\"mcp_action\"") && (text.includes("\"call\"") || text.length < 48);
-}
-
-function runFastVisualPass(selectors: SiteSelectors | null): void {
-  UI.collapseWebcodeContextBlocks(selectors);
-  if (!selectors) {return;}
-  const latest = UI.getLatestResponseCodeBlocks(selectors);
-  if (!latest) {return;}
-  for (const el of latest.codeElements) {
-    if (!(el instanceof HTMLElement)) {continue;}
-    if (el.dataset.mcpState === "success" || el.dataset.mcpState === "error") {continue;}
-    const text = (el.textContent ?? "").trim();
-    if (looksLikeStreamingToolCall(text)) {
-      UI.markVisualProcessing(el);
-    }
-  }
-}
-
-function startFastVisualObserver(getSelectors: () => SiteSelectors | null): void {
-  if (fastObserverStarted || typeof MutationObserver === "undefined" || !document.body) {return;}
-  fastObserverStarted = true;
-  let queued = false;
-  const schedule = () => {
-    if (queued) {return;}
-    queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      runFastVisualPass(getSelectors());
-    });
-  };
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      const target = m.target instanceof HTMLElement ? m.target : m.target.parentElement;
-      if (target?.closest(`[${INLINE_CARD_ATTR}="true"]`)) {
-        continue;
-      }
-      schedule();
-      break;
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  schedule();
-}
-
-export function applyToolCallVisual(
-  codeElement: HTMLElement,
-  payload: ToolExecutionPayload,
-  isProcessing: boolean,
-  result?: { text: string; isError: boolean; durationMs?: number }
-): void {
-  const meta = { ...payload, result };
-  if (isProcessing) {
-    UI.markVisualProcessing(codeElement, meta);
-  } else if (result?.isError) {
-    UI.markVisualError(codeElement, meta);
-  } else {
-    UI.markVisualSuccess(codeElement, meta);
-  }
-}
-
 export function createWorkPanelQuickActions(options: QuickActionWiringOptions): WorkPanelQuickActions {
-  if (options.getSelectors) {
-    startFastVisualObserver(options.getSelectors);
-  }
   return {
     async onInsertInitPrompt(): Promise<boolean> {
       const result = await options.autoInitPrompt.appendManualInitPrompt();
@@ -98,7 +26,9 @@ export function createWorkPanelQuickActions(options: QuickActionWiringOptions): 
               resolve(false);
               return;
             }
-            const ok = Boolean(response && typeof response === "object" && (response as { success?: unknown }).success === true);
+            const ok = Boolean(
+              response && typeof response === "object" && (response as { success?: unknown }).success === true
+            );
             if (ok) {
               options.onAutoApproveSynced(nextValue);
             }

@@ -49,19 +49,25 @@ class FakeInput implements FakeFocusable {
 const input = new FakeInput();
 const inputListeners = new Set<(event: Event) => void>();
 let inputAvailable = true;
+let stopButtonVisible = false;
+const fakeStopButton = {
+  getBoundingClientRect: () => ({
+    bottom: 20, height: 20, left: 0, right: 20, top: 0, width: 20, x: 0, y: 0, toJSON: () => ({}),
+  }),
+};
 const fakeDocument: {
   activeElement: FakeFocusable | null;
   addEventListener: (type: string, listener: (event: Event) => void) => void;
   removeEventListener: (type: string, listener: (event: Event) => void) => void;
   execCommand: () => boolean;
-  querySelector: () => null;
+  querySelector: (selector: string) => typeof fakeStopButton | null;
   querySelectorAll: (selector: string) => FakeInput[];
 } = {
   activeElement: input,
   addEventListener: (_type, listener) => inputListeners.add(listener),
   removeEventListener: (_type, listener) => inputListeners.delete(listener),
   execCommand: () => false,
-  querySelector: () => null,
+  querySelector: (selector: string) => selector === ".stop" && stopButtonVisible ? fakeStopButton : null,
   querySelectorAll: (selector: string) => selector === "#input" && inputAvailable ? [input] : [],
 };
 const timers = new Map<number, { callback: () => void; delayMs: number }>();
@@ -179,6 +185,19 @@ async function main(): Promise<void> {
   for (const configuredValue of [undefined, null, "30", {}, NaN, Infinity, -1, 301]) {
     assertEqual(normalizeAutoSendDelaySeconds(configuredValue), 0, "invalid delay added an unexpected wait");
   }
+  input.innerText = "message";
+  stopButtonVisible = true;
+  const busyAttemptsBefore = input.sendAttempts;
+  const deferredByStopButton = triggerAutoSend({ ...config, autoSendDelaySeconds: 0 }, SELECTORS);
+  flushNextTimer(350);
+  assertEqual(input.sendAttempts, busyAttemptsBefore, "auto-send dispatched while stop button was visible");
+  assertEqual(states.at(-1)?.phase, "waiting", "pre-existing stop button was mistaken for send completion");
+  stopButtonVisible = false;
+  flushNextTimer(1600);
+  assertEqual(input.sendAttempts, busyAttemptsBefore + 1, "auto-send did not resume after stop button disappeared");
+  flushNextTimer(1200);
+  assertEqual(await deferredByStopButton, "sent", "deferred send did not complete after generation finished");
+
   await testFollowUpQueueHandoff();
   cancelAutoSend();
   assertEqual(states.at(-1), null, "resetting an inactive send retained its previous state");

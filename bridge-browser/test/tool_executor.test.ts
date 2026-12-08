@@ -228,6 +228,44 @@ async function main(): Promise<void> {
     assertEqual(executor.hasActiveCodexRequests(), false, "non-codex tool must remain inactive");
   }
 
+  // --- read-only fast tools do not wait behind a long-running codex_subagent_batch ---
+  {
+    const registry = createRegistry();
+    let releaseCodex: (() => void) | undefined;
+    Object.defineProperty(globalThis, "chrome", {
+      configurable: true,
+      value: {
+        runtime: {
+          lastError: undefined,
+          sendMessage: (message: SentMessage, callback: (response: unknown) => void) => {
+            if (message.type === "EXECUTE_TOOL") {
+              const payload = message.payload as { name?: string };
+              if (payload.name === "codex_subagent_batch") {
+                releaseCodex = () => callback({ success: true, data: "codex-done" });
+                return;
+              }
+              callback({ success: true, data: "fast-read-done" });
+              return;
+            }
+            callback({ success: true });
+          },
+        },
+        storage: { local: { set: () => undefined } },
+      },
+    });
+    const executor = createExecutor(ToolExecutor as never, registry, true);
+    executor.execute({ name: "codex_subagent_batch", arguments: {} }, { requestKey: "codex-slow" });
+    executor.execute({ name: "search_code", arguments: { query: "foo" } }, { requestKey: "read-fast" });
+    await flushMicrotasks();
+    assert(registry.settled.includes("read-fast"), "search_code was blocked behind codex_subagent_batch");
+    assert(!registry.settled.includes("codex-slow"), "codex_subagent_batch should still be running");
+    assertEqual(executor.hasActiveCodexRequests(), true, "codex_subagent_batch should stay active");
+    releaseCodex?.();
+    await flushMicrotasks();
+    assert(registry.settled.includes("codex-slow"), "codex_subagent_batch did not settle after release");
+    assertEqual(executor.hasActiveCodexRequests(), false, "active codex flag did not clear after release");
+  }
+
   process.stdout.write("✓ tool executor auto-approve bypasses prompt, keeps blocked rejection, tracks active codex requests\n");
 }
 

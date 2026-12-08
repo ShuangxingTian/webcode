@@ -39,6 +39,7 @@ export interface CodexSubagentRequest {
     model?: string;
     sandbox?: CodexSandbox;
     subdir?: string;
+    writeScopes?: string[];
     timeoutMs?: number;
     isolateWorktree?: boolean;
 }

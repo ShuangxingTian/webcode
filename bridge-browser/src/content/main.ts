@@ -16,7 +16,7 @@ import { DomToolActivityController } from "./dom_tool_activity";
 import { DomToolTurnController } from "./dom_tool_turn";
 import { FollowUpQueue } from "./follow_up_queue";
 import { FollowUpWorkController, OBSERVED_PAGE_WORK_ATTRIBUTES } from "./follow_up_work_controller";
-import { applyToolCallVisual, createWorkPanelQuickActions } from "./page_enhancements";
+import { createWorkPanelQuickActions } from "./page_enhancements";
 import { hasPromptResourceChange, loadPromptsFromStorage } from "./prompt_resources";
 import { createNetworkCaptureRuntime } from "./network_capture_runtime";
 import { ResultDeliveryController } from "./result_delivery_controller";
@@ -24,6 +24,7 @@ import { getCurrentStatus, getStorage } from "./runtime_helpers";
 import { logToolSummary, ToolCallTracker } from "./tool_call_tracker";
 import { ToolActivityTracker } from "./tool_activity";
 import { ToolActivityOverlay } from "./tool_activity_overlay";
+import { ToolCardSync } from "./tool_card_sync";
 import { ToolExecutor } from "./tool_executor";
 import { ToolRequestRegistry } from "./tool_request_registry";
 import { logVirtualizedHistorySkip } from "./virtualized_history_skip";
@@ -261,11 +262,19 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
 const requestRegistry = new ToolRequestRegistry();
 const toolActivityTracker = new ToolActivityTracker();
 const domToolActivity = new DomToolActivityController(toolActivityTracker);
-const domToolTurns = new DomToolTurnController(requestRegistry);
+const domToolTurns = new DomToolTurnController(
+  requestRegistry,
+  (unflushedIds) => unflushedIds.some((id) => toolExecutor.getActiveCodexRequestKeys().has(id))
+);
 const followUpQueue = new FollowUpQueue();
+const toolCardSync = new ToolCardSync({
+  getRecordedResult: (requestKey) => requestRegistry.getRecordedResult(requestKey),
+  getSelectors: () => DOM,
+  isRequestRunning: (requestKey) => requestRegistry.isRunning(requestKey),
+});
+toolCardSync.start();
 const workPanel = new ToolActivityOverlay(toolActivityTracker, followUpQueue, createWorkPanelQuickActions({
   autoInitPrompt,
-  getSelectors: () => DOM,
   onAutoApproveSynced: (enabled) => {
     CONFIG.autoApproveTools = enabled;
     workPanel.setAutoApproveTools(enabled);
@@ -292,6 +301,7 @@ const toolExecutor = new ToolExecutor({
   onActivityStatusChange: (identity, status, message) => {
     toolActivityTracker.updateStatus(identity, status, message);
   },
+  onRequestSettled: (requestKey) => toolCardSync.syncRequest(requestKey),
   requestRegistry,
   scheduleMainLoop,
 });
@@ -315,7 +325,7 @@ const resultDelivery = new ResultDeliveryController({
   followUpQueue,
   getAutoSend: () => isClientConnected && CONFIG.autoSend,
   getAutoSendDelaySeconds: () => CONFIG.autoSendDelaySeconds,
-  hasPendingTurns: () => networkCapture.hasPendingTurns(),
+  hasPendingTurns: () => networkCapture.hasPendingTurns() || domToolTurns.hasPendingTurn(),
   onBatchFinalized: (requestKeys) => domToolTurns.finalizeRequests(requestKeys),
   requestRegistry,
   scheduleMainLoop,
@@ -323,7 +333,7 @@ const resultDelivery = new ResultDeliveryController({
 });
 
 const followUpWork = new FollowUpWorkController(workPanel, () => {
-  if (DOM && !networkCapture.hasPendingTurns()) {
+  if (DOM && !networkCapture.hasPendingTurns() && !domToolTurns.hasPendingTurn()) {
     resultDelivery.deliverFollowUps(DOM);
   }
 });
@@ -374,9 +384,13 @@ function runMainLoop() {
 
   const { messageIndex, messageElement, codeElements } = latestCodeBlocks;
   UI.collapseWebcodeContextBlocks(DOM);
-  const messageLocation = { conversationKey: location.href, messageIndex };
+  const rawMessageLocation = { conversationKey: location.href, messageIndex };
   const viewingVirtualizedHistory = UI.isLikelyViewingVirtualizedHistory(DOM);
-  const isActiveDomTurn = domToolTurns.observeMessage(messageElement, messageLocation, viewingVirtualizedHistory);
+  const isActiveDomTurn = domToolTurns.observeMessage(messageElement, rawMessageLocation, viewingVirtualizedHistory);
+  const messageLocation = {
+    conversationKey: location.href,
+    messageIndex: domToolTurns.getStableMessageIndex(messageElement, messageIndex),
+  };
 
   for (const [codeBlockIndex, codeEl] of codeElements.entries()) {
     const codeElement = codeEl as HTMLElement;
@@ -401,7 +415,6 @@ function runMainLoop() {
       );
       toolCallTracker.clearProtocolErrorFeedbackState(requestIdentity.requestKey);
 
-      const isProcessing = requestRegistry.isRunning(requestIdentity.requestKey);
       const isKnown = requestRegistry.hasSeen(requestIdentity.requestKey);
 
       if (!isKnown && !isActiveDomTurn) {
@@ -422,12 +435,12 @@ function runMainLoop() {
         // 页面上出现新工具调用时，先取消已有自动发送，避免还没写回工具结果就把输入框发出去。
         UI.cancelAutoSend();
 
-        UI.markVisualProcessing(codeElement, payload);
+        toolCardSync.bindRequest(requestIdentity.requestKey, codeElement, payload);
         Logger.log(`${t("captured")}: ${payload.name}`, "info");
         logToolSummary(payload);
         toolExecutor.execute(payload, requestIdentity);
       } else {
-        applyToolCallVisual(codeElement, payload, isProcessing, requestRegistry.getRecordedResult(requestIdentity.requestKey));
+        toolCardSync.bindRequest(requestIdentity.requestKey, codeElement, payload);
       }
     } catch (error) {
       if (!isActiveDomTurn) {

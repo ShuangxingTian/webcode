@@ -14,19 +14,29 @@ interface ActiveDomToolTurn {
   messageElement: Element;
   messageIndex: number;
   requests: ToolRequestTurn;
+  turnId: number;
 }
+
+type CanYieldTurnCheck = (unflushedIds: readonly string[]) => boolean;
 
 /**
  * Keeps the active DOM tool turn stable while one assistant message grows across streaming scans.
  *
- * A turn becomes trusted only when it is first observed outside virtualized history. Once trusted,
- * the same message can keep adding calls even if response growth leaves the viewport far behind the
- * live bottom. Unrelated history messages never replace a pending active turn.
+ * Each distinct assistant message element receives a monotonically increasing `turnId` so repeated
+ * identical tool calls (e.g. re-running the same `pytest` command) never collide on `requestKey`
+ * even when a site virtualizes older messages and keeps `messages.length - 1` constant.
  */
 export class DomToolTurnController {
   private activeTurn: ActiveDomToolTurn | null = null;
+  private readonly pendingTurns: ActiveDomToolTurn[] = [];
+  private readonly messageTurnIds = new WeakMap<Element, number>();
+  private nextTurnId = 1;
+  private hasDeferredMessage = false;
 
-  public constructor(private readonly requestRegistry: ToolRequestRegistry) {}
+  public constructor(
+    private readonly requestRegistry: ToolRequestRegistry,
+    private readonly canYieldTurn?: CanYieldTurnCheck
+  ) {}
 
   /**
    * Observe the latest rendered assistant message and report whether it belongs to the active turn.
@@ -38,29 +48,52 @@ export class DomToolTurnController {
   ): boolean {
     if (this.activeTurn?.conversationKey !== location.conversationKey) {
       this.activeTurn = null;
+      this.pendingTurns.length = 0;
+      this.hasDeferredMessage = false;
     }
 
     const matchingTurn = this.getActiveTurn(messageElement, location, viewingVirtualizedHistory);
     if (matchingTurn) {
       matchingTurn.messageElement = messageElement;
+      matchingTurn.messageIndex = location.messageIndex;
+      this.messageTurnIds.set(messageElement, matchingTurn.turnId);
+      this.hasDeferredMessage = false;
       return true;
     }
 
-    if (this.activeTurn?.requests.getUnflushedBatch().hasRequests) {
-      return false;
+    const activeBatch = this.activeTurn?.requests.getUnflushedBatch();
+    if (activeBatch?.hasRequests) {
+      if (viewingVirtualizedHistory || !this.canYieldTurn?.(activeBatch.ids)) {
+        this.hasDeferredMessage = true;
+        return false;
+      }
+      if (this.activeTurn) {
+        this.pendingTurns.push(this.activeTurn);
+      }
     }
 
     if (viewingVirtualizedHistory) {
       return false;
     }
 
+    const turnId = this.getOrAssignTurnId(messageElement);
     this.activeTurn = {
       conversationKey: location.conversationKey,
       messageElement,
       messageIndex: location.messageIndex,
       requests: this.requestRegistry.createTurn(),
+      turnId,
     };
+    this.hasDeferredMessage = false;
     return true;
+  }
+
+  public getStableMessageIndex(messageElement: Element, fallbackIndex: number): number {
+    return this.messageTurnIds.get(messageElement) ?? this.activeTurn?.turnId ?? fallbackIndex;
+  }
+
+  public hasPendingTurn(): boolean {
+    return this.hasDeferredMessage || this.pendingTurns.some((turn) => turn.requests.getUnflushedBatch().isComplete);
   }
 
   /**
@@ -71,13 +104,35 @@ export class DomToolTurnController {
   }
 
   public getUnflushedBatch(): UnflushedRequestBatch {
-    return this.activeTurn?.requests.getUnflushedBatch() ?? createEmptyBatch();
+    for (const turn of this.pendingTurns) {
+      const batch = turn.requests.getUnflushedBatch();
+      if (batch.isComplete) {
+        return batch;
+      }
+    }
+    const activeBatch = this.activeTurn?.requests.getUnflushedBatch();
+    if (activeBatch?.hasRequests) {
+      return activeBatch;
+    }
+    for (const turn of this.pendingTurns) {
+      const batch = turn.requests.getUnflushedBatch();
+      if (batch.hasRequests) {
+        return batch;
+      }
+    }
+    return createEmptyBatch();
   }
 
   /**
    * Release a turn after its delivered request keys have been marked flushed in the registry.
    */
   public finalizeRequests(requestKeys: readonly string[]): void {
+    for (let i = this.pendingTurns.length - 1; i >= 0; i -= 1) {
+      const turn = this.pendingTurns[i];
+      if (turn.requests.hasAny(requestKeys) && !turn.requests.getUnflushedBatch().hasRequests) {
+        this.pendingTurns.splice(i, 1);
+      }
+    }
     if (!this.activeTurn?.requests.hasAny(requestKeys)) {return;}
     if (this.activeTurn.requests.getUnflushedBatch().hasRequests) {return;}
     this.activeTurn = null;
@@ -85,6 +140,16 @@ export class DomToolTurnController {
 
   public reset(): void {
     this.activeTurn = null;
+    this.pendingTurns.length = 0;
+    this.hasDeferredMessage = false;
+  }
+
+  private getOrAssignTurnId(messageElement: Element): number {
+    const existing = this.messageTurnIds.get(messageElement);
+    if (existing !== undefined) {return existing;}
+    const assigned = this.nextTurnId++;
+    this.messageTurnIds.set(messageElement, assigned);
+    return assigned;
   }
 
   private getActiveTurn(
@@ -97,11 +162,15 @@ export class DomToolTurnController {
       return null;
     }
 
+    if (activeTurn.messageElement === messageElement) {
+      return activeTurn;
+    }
+
     if (activeTurn.messageIndex !== location.messageIndex) {
       return null;
     }
 
-    if (!viewingVirtualizedHistory || activeTurn.messageElement === messageElement) {
+    if (!viewingVirtualizedHistory) {
       return activeTurn;
     }
 

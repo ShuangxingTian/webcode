@@ -236,13 +236,15 @@ function ensureElementRequestKey(
   });
   const cachedRequestKey = codeEl.dataset.mcpRequestKey;
   const cachedRequestKeySeed = codeEl.dataset.mcpRequestKeySeed;
-  if (cachedRequestKey && cachedRequestKeySeed === seed) {
+  const cachedSignature = codeEl.dataset.mcpRequestSignature;
+  if (cachedRequestKey && (cachedRequestKeySeed === seed || cachedSignature === signature)) {
     return cachedRequestKey;
   }
 
   const requestKey = `call_${scope}_${hashStableString(seed)}`;
   codeEl.dataset.mcpRequestKey = requestKey;
   codeEl.dataset.mcpRequestKeySeed = seed;
+  codeEl.dataset.mcpRequestSignature = signature;
   return requestKey;
 }
 

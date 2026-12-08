@@ -70,7 +70,7 @@ const BUILTIN_AI_SITES: ResolvedAiSiteConfig[] = [
             messageBlocks: '.markdown',
             codeBlocks: 'pre code',
             inputArea: 'div[contenteditable="true"]',
-            sendButton: 'button[aria-label="发送"], button[aria-label="Send"], button[aria-label*="Send"]',
+            sendButton: 'button.send-button, button[aria-label*="发送"], button[aria-label*="提交"], button[aria-label*="Send"]',
             stopButton: 'button[aria-label*="Stop"], button[aria-label*="停止"]',
         }
     },
